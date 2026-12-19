@@ -10,7 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>Gestão Financeira v1.593 — Arquitetura modular integrada</title>
+  <title>Gestão Financeira v1.595 — Arquitetura modular integrada</title>
   <!-- v1.414 — CONTINGÊNCIA MULTIMÓDULOS E SELOS DE RESERVAS. Base v1.413 — CORREÇÃO PONTUAL REALOCAÇÃO: a interface didática v1.412 passa a chamar o validador soberano do motor v1.410 por uma API global explícita. Corrige o botão CONFIRMAR REALOCAÇÃO que gerava ReferenceError por tentar acessar baValidateSources fora do escopo léxico do motor. Nenhum cálculo, regra de grupos, capacidade de doação, sinais, Contingência, Provisão ou motor financeiro foi alterado. -->
 <!-- v1.412 — REALOCAÇÃO POR GRUPOS / CONTROLE MANUAL: preserva integralmente o motor único v1.410 e a etapa didática v1.411, refinando exclusivamente a tela de origem da realocação. Cada grupo elegível exibe suas Categorias em lista vertical, Saldo disponível e campo editável RETIRAR; a sugestão inicial pode ser reaplicada ou limpa e o usuário decide a distribuição entre as Categorias dentro dos limites e da hierarquia soberana. Exibe subtotal escolhido por grupo e resumo NECESSÁRIO / SELECIONADO / FALTA REALOCAR em tempo real. Não cria rolagem horizontal; apenas rolagem vertical quando necessária. NÃO ALOCADO continua sendo consumido primeiro por regra do motor. Nenhum cálculo, sinal, título, baixa, Provisão, Reserva, Contingência ou conservação orçamentária é alterado. -->
   <!-- v1.411 — REALOCAÇÃO DIDÁTICA: mantém integralmente o motor único v1.410 e substitui apenas a interface de ajuste/realocação por fluxo em duas etapas: 1) Categoria + novo ORÇADO com TETO/ORÇADO/OCUPADO/SALDO LIVRE; 2) origem do aumento com NÃO ALOCADO automático, doadores elegíveis, Saldo disponível, valor a retirar e resumo necessário/escolhido/falta. A Contingência reutiliza a mesma interface. Nenhum cálculo, sinal, título, baixa, Provisão ou regra de conservação orçamentária é substituído. -->
@@ -5810,7 +5810,7 @@ button.brand-mark{border:0;color:inherit;cursor:pointer;flex-shrink:0}button.bra
       <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" type="button" title="Recolher menu lateral" aria-label="Recolher menu lateral">‹</button>
       <div class="brand">
         <button type="button" class="brand-mark" id="appLauncherBtn" title="Abrir aplicativos" aria-label="Abrir aplicativos">GF</button>
-        <div><strong>Gestão Financeira</strong><span>Excel → Web • v1.593</span></div>
+        <div><strong>Gestão Financeira</strong><span>Excel → Web • v1.595</span></div>
       </div>
       <nav id="nav" class="nav"></nav>
       <div class="sidebar-footer">
@@ -7346,7 +7346,7 @@ function sharingScheduleHTML(row,source,key,dueClass='',attributes=''){
   sharingScheduleSync(row,source);
   const id='shareDue-'+key.replace(/[^a-zA-Z0-9_-]/g,'-'),data=`data-sharing-schedule="${esc(key)}"`;
   return `<div class="field"><label class="req">Vencimento da contrapartida</label><div class="entry-date-control"><input type="text" inputmode="numeric" id="${id}" class="${dueClass}" ${attributes} ${data} data-sharing-control="due" value="${esc(fmtDate(row.counterpartDueDate))}" placeholder="Dia ou dd/mm/aaaa" autocomplete="off" aria-label="Vencimento da contrapartida"><label class="entry-date-picker" title="Abrir calendário de vencimento"><span aria-hidden="true">▦</span><input type="date" ${data} data-sharing-control="calendar" value="${esc(row.counterpartDueDate||'')}" aria-label="Calendário do vencimento da contrapartida"></label></div><div class="help">Usa o dia padrão do participante e o mês/ano do principal. Sem padrão, copia a data do principal. Digite o dia ou a data completa para editar.</div></div>
-    <div class="field"><label class="req">Status da contrapartida</label><select ${data} data-sharing-control="status">${STATUSES.map(s=>`<option value="${esc(s)}" ${norm(row.counterpartStatus)===norm(s)?'selected':''}>${esc(s)}</option>`).join('')}</select><div class="help">Preenchido conforme o título principal. Editável.</div></div>
+    <div class="field"><label class="req">Status da contrapartida</label><select ${data} data-sharing-control="status">${STATUSES.map(s=>`<option value="${esc(s)}" ${norm(row.counterpartStatus)===norm(s)?'selected':''}>${esc(advanceStatusLabel594(s))}</option>`).join('')}</select><div class="help">Preenchido conforme o título principal. Editável.</div></div>
     <div class="field"><label>Destino da contrapartida</label><select ${data} data-sharing-control="destination">${destinationOptions(row.counterpartDestination)}</select><div class="help">Preenchido conforme o principal; o cartão do principal não é herdado.</div></div>
     <div class="field" data-sharing-card-field="${esc(key)}" style="display:${row.counterpartDestination?.type==='NEXT_MONTH'?'flex':'none'}"><label>Contrapartida ao chegar no mês de vencimento</label><select ${data} data-sharing-control="arrival-card">${nextMonthCardOptions(row.counterpartNextMonthCardId).replace('Manter no módulo atual','Sem cartão — manter em A Receber / A Pagar')}</select><div class="help">Começa sem cartão. Altere somente se desejar um cartão para este participante.</div></div>`;
 }
@@ -7729,14 +7729,14 @@ function requireOperationalPeriod(year,month,operation='realizar esta operação
   if(periodAllowsOperations(year,month))return true;
   toast(periodOperationMessage(year,month,operation),'bad');return false;
 }
-function requireOperationalEntries(entries,operation='realizar esta operação'){
+function requireOperationalEntries(entries,operation='realizar esta operação',{allowAdvanceTransfer=false}={}){
   const blocked=(entries||[]).find(e=>e&&!periodAllowsOperations(e.year,e.month));
-  if(!blocked)return true;
+  if(!blocked)return allowAdvanceTransfer||requireUnlinkedAdvance594(entries);
   toast(periodOperationMessage(blocked.year,blocked.month,operation),'bad');return false;
 }
 function periodLockBanner(){
   const i=periodStateInfo(State.year,State.month);if(i.operational)return '';
-  return `<div class="period-lock-banner"><b>MÊS ${i.state} — SOMENTE LEITURA.</b> Consultas, filtros e relatórios continuam disponíveis, mas nenhuma operação pode alterar este mês. O botão Adiantado usa o título apenas como referência e registra tudo no mês calendário corrente, desde que esse mês corrente esteja ABERTO.</div>`;
+  return `<div class="period-lock-banner"><b>MÊS ${i.state} — SOMENTE LEITURA.</b> Consultas, filtros e relatórios continuam disponíveis, mas nenhuma operação pode alterar este mês. O botão Adiantamento usa o título apenas como referência e registra tudo no mês calendário corrente, desde que esse mês corrente esteja ABERTO.</div>`;
 }
 function syncPeriodOperationUI(){
   const btn=$('#newEntryBtn');if(!btn)return;const i=periodStateInfo(State.year,State.month);btn.disabled=!i.operational;btn.title=i.operational?'Novo lançamento':periodOperationMessage(State.year,State.month,'criar lançamentos');
@@ -11193,6 +11193,9 @@ function controlledEntryRowStatusClass(e){
   return 'controlled-status-open';
 }
 
+function advanceStatusLabel594(status){
+  return norm(status)==='ADIANTADO'?'ADIANTAMENTO':status;
+}
 function badge(status,type=null,entry=null){
   const s=norm(status)||'—',controlled=['PAYABLE','RECEIVABLE','CARD'].includes(type);
   const balance=entry?Number(effectiveBalance(entry)):NaN;
@@ -11204,7 +11207,7 @@ function badge(status,type=null,entry=null){
   else if(CLOSED.has(s))cls=s==='CANCELADO'?'bad':'closed';
   else if(s==='A APROPRIAR'||s.includes('ADIADO'))cls='warn';
   else if(s==='PAUSADO')cls='paused';
-  return `<span class="badge ${cls}">${esc(status||'—')}</span>`;
+  return `<span class="badge ${cls}">${esc(advanceStatusLabel594(status)||'—')}</span>`;
 }
 function setContent(html){$('#content').innerHTML=html;}
 
@@ -12740,7 +12743,7 @@ function entryDisplayStatus(e){
   if(['ACCOUNT','WALLET'].includes(type)&&e?.aggregationGroupId&&['SOURCE_SETTLEMENT','AGGREGATE_OFFSET'].includes(role))return 'AGREGADO';
   const reparcelRole=String(e?.reparcelRole||'').toUpperCase();
   if(['ACCOUNT','WALLET'].includes(type)&&e?.reparcelGroupId&&['BAIXA_ORIGINAL','NEUTRALIZACAO'].includes(reparcelRole))return 'PARCELADO';
-  return e?.status||'';
+  return advanceStatusLabel594(e?.status||'');
 }
 function entryExcelColumnValue(e,key){
   switch(key){
@@ -13340,7 +13343,7 @@ function columnFilterMatch(e,key,raw){
     case 'description':v=e.description||'';break;
     case 'operation':v=entryOperationSearchText(e);break;
     case 'participant':v=e.participantName||'';break;
-    case 'status':v=entryDisplayStatus(e)||'';break;
+    case 'status':return norm(entryDisplayStatus(e)).includes(norm(advanceStatusLabel594(f)));
     case 'destination':v=e.destinationLabel||destinationText(e.destination)||'';break;
     default:v=entrySortValue(e,key);
   }
@@ -13350,7 +13353,7 @@ function filterList(entries){
   const q=norm(State.filters.search),st=norm(State.filters.status),cols=tableColumnFilters();
   return entries.filter(e=>{
     if(q&&!norm([e.clip,e.date,entryDueOrSettlementDisplay(e),e.description,e.participantName,e.categoryName,e.subcategoryName,e.note,e.installment,entryDisplayStatus(e),e.destinationLabel,entryOperationSearchText(e)].join(' ')).includes(q))return false;
-    if(st&&norm(entryDisplayStatus(e))!==st)return false;
+    if(st&&norm(entryDisplayStatus(e))!==norm(advanceStatusLabel594(st)))return false;
     for(const [key,raw] of Object.entries(cols))if(String(raw??'').trim()&&!columnFilterMatch(e,key,raw))return false;
     return true;
   });
@@ -13419,7 +13422,7 @@ function sortableTh(label,key,extra=''){
 function columnFilterControl(key,placeholder='Filtrar...',extra=''){
   const value=tableColumnFilters()[key]??'';
   const active=String(value).trim()?' filter-active':'';
-  if(key==='status')return `<select class="column-filter${active}" data-filter-key="status" title="Filtrar Status"><option value="">Todos</option>${STATUSES.map(s=>`<option value="${esc(s)}" ${norm(value)===norm(s)?'selected':''}>${esc(s)}</option>`).join('')}</select>`;
+  if(key==='status')return `<select class="column-filter${active}" data-filter-key="status" title="Filtrar Status"><option value="">Todos</option>${STATUSES.map(s=>`<option value="${esc(s)}" ${norm(value)===norm(s)?'selected':''}>${esc(advanceStatusLabel594(s))}</option>`).join('')}</select>`;
   const cls=`column-filter ${extra}${active}`.trim();
   return `<input class="${cls}" data-filter-key="${key}" value="${esc(value)}" placeholder="${esc(placeholder)}" title="Filtrar esta coluna">`;
 }
@@ -13958,7 +13961,7 @@ function toolbarHTML(opts={}){
   const cp=calendarCurrentPeriod(),advanceLocked=!periodAllowsOperations(cp.year,cp.month),advanceDis=advanceLocked?`disabled title="O mês corrente ${String(cp.month).padStart(2,'0')}/${cp.year} precisa estar ABERTO"`:'';
   const bulkActions=opts.bulkChange?`<button class="btn" id="bulkStatusSelected" ${dis}>● Mudar status</button><button class="btn" id="bulkDestinationSelected" ${dis}>⌖ Mudar destino</button>`:'';
   const bulkDueAction=opts.bulkDue?`<button class="btn" id="bulkDueSelected" ${dis}>▣ Mudar vencimento</button>`:'';
-  return `${periodLockBanner()}<div class="toolbar"><input id="listSearch" placeholder="Pesquisar..." value="${esc(State.filters.search)}"><select id="statusFilter"><option value="">Todos os status</option>${STATUSES.map(s=>`<option ${norm(State.filters.status)===norm(s)?'selected':''}>${esc(s)}</option>`).join('')}</select><button class="btn small" id="clearTableFilters" ${hasFilters?'':'disabled'}>Limpar filtros</button><span class="spacer"></span><span class="muted" id="selectedCounter">${selectedCounterHTML()}</span>${bulkDueAction}${bulkActions}<button class="btn" id="setDemGenerated" ${dis}>DEM. GERADO</button>${opts.linkTitles?`<button class="btn" id="ledgerAdvanceSelected" ${dis}>⚡ Vincular títulos</button>`:''}${opts.sameMonthCardTransfer?`<button class="btn success" id="sameMonthCardTransfer" ${sameMonthTransferDis}>⇢ TRANSFERÊNCIA</button>`:''}${opts.transfer!==false?`<button class="btn warning" id="transferSelected" ${transferDis}>» Próximo mês</button>${transferMasterOff?'<span class="transfer-master-disabled-note">⛔ Transferência global OFF</span>':''}`:''}${opts.advance?`<button class="btn warning" id="advanceSelected" ${advanceDis}>↥ Adiantado</button>`:''}${(opts.permute||opts.settle||opts.ledgerSettle)?`<button class="btn primary" id="movementSelected" ${dis}>↔ Movimentar</button>`:''}${opts.ledgerProof?`<button class="btn" id="ledgerPaymentProofSelected" type="button" title="Gerar imagem dos pagamentos ou recebimentos selecionados, sem alterar os lançamentos">▧ Comprovante em imagem</button>`:''}${opts.aggregate?`<button class="btn" id="aggregateSelected" ${dis}>⊕ Agregar título</button>`:''}${opts.reparcel?`<button class="btn" id="reparcelSelected" ${dis}>▦ Parcelar títulos</button>`:''}<button class="btn danger" id="deleteSelected" ${dis}>Excluir</button><button class="btn primary" id="newHere" ${dis}>＋ Novo</button></div>`;
+  return `${periodLockBanner()}<div class="toolbar"><input id="listSearch" placeholder="Pesquisar..." value="${esc(State.filters.search)}"><select id="statusFilter"><option value="">Todos os status</option>${STATUSES.map(s=>`<option value="${esc(s)}" ${norm(State.filters.status)===norm(s)?'selected':''}>${esc(advanceStatusLabel594(s))}</option>`).join('')}</select><button class="btn small" id="clearTableFilters" ${hasFilters?'':'disabled'}>Limpar filtros</button><span class="spacer"></span><span class="muted" id="selectedCounter">${selectedCounterHTML()}</span>${bulkDueAction}${bulkActions}<button class="btn" id="setDemGenerated" ${dis}>DEM. GERADO</button>${opts.linkTitles?`<button class="btn" id="ledgerAdvanceSelected" ${dis}>⚡ Vincular títulos</button>`:''}${opts.sameMonthCardTransfer?`<button class="btn success" id="sameMonthCardTransfer" ${sameMonthTransferDis}>⇢ TRANSFERÊNCIA</button>`:''}${opts.transfer!==false?`<button class="btn warning" id="transferSelected" ${transferDis}>» Próximo mês</button>${transferMasterOff?'<span class="transfer-master-disabled-note">⛔ Transferência global OFF</span>':''}`:''}${opts.advance?`<button class="btn warning" id="advanceSelected" ${advanceDis}>↥ Adiantamento</button>`:''}${(opts.permute||opts.settle||opts.ledgerSettle)?`<button class="btn primary" id="movementSelected" ${dis}>↔ Movimentar</button>`:''}${opts.ledgerProof?`<button class="btn" id="ledgerPaymentProofSelected" type="button" title="Gerar imagem dos pagamentos ou recebimentos selecionados, sem alterar os lançamentos">▧ Comprovante em imagem</button>`:''}${opts.aggregate?`<button class="btn" id="aggregateSelected" ${dis}>⊕ Agregar título</button>`:''}${opts.reparcel?`<button class="btn" id="reparcelSelected" ${dis}>▦ Parcelar títulos</button>`:''}<button class="btn danger" id="deleteSelected" ${dis}>Excluir</button><button class="btn primary" id="newHere" ${dis}>＋ Novo</button></div>`;
 }
 
 
@@ -14009,7 +14012,7 @@ function primaryActionHelpFor(id){
       'Exemplo: selecionar três contas que venciam dia 10 e mudar todas para 20/09/2026. Se a nova data estiver em outra competência, a tela mostra previamente qual regra de apropriação será aplicada.',
       ['Confira a prévia antes de confirmar, principalmente quando a mudança de data atravessa competências.']),
     bulkStatusSelected:actionHelpItem('● Mudar status','Aplica um novo Status aos títulos selecionados usando a mesma lista disponível na edição individual.',
-      ['Use para mudar vários títulos de uma vez sem abrir cada lançamento.','A lista inclui, entre outros: ABERTO, EM ANDAMENTO, A APROPRIAR, POSTERGAR, VENCIDO, MÊS ANTERIOR, ADIADO P/ MÊS, A RECEBER, A PAGAR, DESCONTAR, AJUSTE, REGISTRO, EMPENHO, PROCESSANDO, TRANSITÓRIA, A COMPENSAR, ADIANTADO, PAUSADO, FECHADO, PAGO, RECEBIDO, TRANSFERIDO e CANCELADO.'],
+      ['Use para mudar vários títulos de uma vez sem abrir cada lançamento.','A lista inclui, entre outros: ABERTO, EM ANDAMENTO, A APROPRIAR, POSTERGAR, VENCIDO, MÊS ANTERIOR, ADIADO P/ MÊS, A RECEBER, A PAGAR, DESCONTAR, AJUSTE, REGISTRO, EMPENHO, PROCESSANDO, TRANSITÓRIA, A COMPENSAR, ADIANTAMENTO, PAUSADO, FECHADO, PAGO, RECEBIDO, TRANSFERIDO e CANCELADO.'],
       ['O Status é aplicado somente aos títulos selecionados.','As regras financeiras que já dependem de Status continuam sendo executadas pela lógica atual.','Quando a ação envolver ciclo de série, como PAUSAR/CANCELAR/REABRIR em situação suportada, o sistema continua usando as perguntas de alcance já existentes.'],
       'Exemplo: selecionar títulos que estavam A APROPRIAR e alterar para ADIADO P/ MÊS. A mudança em lote preserva os demais metadados que a regra atual não manda apagar.',
       ['Mudar Status não é o mesmo que baixar um título. Use Movimentar/baixa quando houver realização financeira.']),
@@ -14033,7 +14036,7 @@ function primaryActionHelpFor(id){
       ['A função cria/atualiza a ocorrência da competência seguinte conforme a série e o tipo de título.','A APROPRIAR/P/ MÊS SEGUINTE pode chegar ao Cartão configurado quando a regra de chegada estiver preenchida.','Parcelas normais podem avançar sua identificação; títulos adiados/apropriados seguem as exceções já existentes.','Se já houver ocorrência semelhante, o sistema pode pedir como tratar a duplicidade.'],
       'Exemplo: parcela 1 DE 3 de setembro, quando elegível, pode gerar a ocorrência correspondente em outubro seguindo o plano da série. Um A APROPRIAR com “P/ MÊS SEGUINTE + CARTÃO X” pode chegar em outubro no CARTÃO X.',
       ['Este botão não é a TRANSFERÊNCIA para Cartão no mesmo mês.','Não use para simplesmente mudar a competência manualmente de um título.']),
-    advanceSelected:actionHelpItem('↥ Adiantado','Registra um adiantamento total ou parcial dos títulos selecionados, vinculando o valor exatamente aos IDs/parcela escolhidos.',
+    advanceSelected:actionHelpItem('↥ Adiantamento','Registra um adiantamento total ou parcial dos títulos selecionados, vinculando o valor exatamente aos IDs/parcela escolhidos.',
       ['Use quando você realiza agora um valor que pertence a um ou mais títulos atuais ou futuros.','É possível adiantar apenas parte de cada saldo e distribuir um total entre vários títulos.'],
       ['Você escolhe Conta/Carteira e Data da baixa.','O vínculo é por ID da ocorrência, evitando depender apenas de descrição.','Se o título estiver na mesma competência, a reconciliação pode acontecer imediatamente; se estiver em competência futura, o vínculo acompanha até a competência correspondente.'],
       'Exemplo: um título futuro de R$ 500,00 pode receber adiantamento de R$ 200,00 hoje, deixando R$ 300,00 ainda vinculados ao saldo futuro.',
@@ -14149,6 +14152,7 @@ function bulkDueModal(entries){
     toast('Selecione um ou mais títulos de A Receber ou A Pagar antes de mudar o vencimento.','bad');
     return;
   }
+  if(!requireUnlinkedAdvance594(selected))return;
   const destinationChoices=destinationOptions(null).replace('<option value="">Sem destino</option>','');
   modalOpen(`<div class="modal-head"><h2>Mudar vencimento em lote</h2><button class="icon-btn" id="modalX">×</button></div>
     <div class="modal-body">
@@ -14222,6 +14226,7 @@ function bulkDueModal(entries){
   };
   $('#modalX').onclick=$('#bulkDueCancel').onclick=modalClose;
   $('#bulkDueConfirm').onclick=async()=>{
+    if(!requireUnlinkedAdvance594(selected))return;
     const rule=currentRule();
     if(!rule.ok){toast(rule.error||'Informe um vencimento válido.','bad');input.focus();return;}
 
@@ -14305,14 +14310,19 @@ function bulkStatusModal(entries){
     return;
   }
 
+  const protectedSelection=selected.some(advanceProtectedEntry594);
+  if(protectedSelection&&!selected.filter(advanceProtectedEntry594).every(canDeferAdvance595)){
+    toast('Só é possível adiar títulos vinculados de A Pagar ou A Receber com saldo em aberto.','bad');return;
+  }
+  const allowedStatuses=protectedSelection?['ADIADO P/ MÊS']:STATUSES;
   modalOpen(`<div class="modal-head"><h2>Mudar status em lote</h2><button class="icon-btn" id="modalX">×</button></div>
     <div class="modal-body">
-      <div class="callout" style="margin-bottom:14px"><b>${selected.length} título(s) selecionado(s).</b><br>Escolha abaixo o novo Status. A lista é a mesma utilizada na edição individual do lançamento.</div>
+      <div class="callout" style="margin-bottom:14px"><b>${selected.length} título(s) selecionado(s).</b><br>${protectedSelection?'Para títulos vinculados a adiantamento, a mudança permitida é ADIADO P/ MÊS. O saldo e o vínculo são preservados.':'Escolha abaixo o novo status.'}</div>
       <div class="field">
         <label class="req">Novo status</label>
         <select id="bulkStatusValue">
           <option value="">Selecione...</option>
-          ${STATUSES.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('')}
+          ${allowedStatuses.map(s=>`<option value="${esc(s)}" ${protectedSelection?'selected':''}>${esc(advanceStatusLabel594(s))}</option>`).join('')}
         </select>
       </div>
     </div>
@@ -14325,12 +14335,19 @@ function bulkStatusModal(entries){
   $('#bulkStatusConfirm').onclick=async()=>{
     const newStatus=$('#bulkStatusValue').value;
     if(!newStatus){toast('Escolha o novo Status.','bad');$('#bulkStatusValue').focus();return;}
+    const deferNextMonth=newStatus==='ADIADO P/ MÊS';
+    const linked=selected.filter(advanceProtectedEntry594);
+    if(linked.length&&!deferNextMonth){requireUnlinkedAdvance594(linked);return;}
+    if(linked.some(e=>!canDeferAdvance595(e))){
+      toast('Só é possível adiar títulos vinculados de A Pagar ou A Receber com saldo em aberto.','bad');return;
+    }
 
     const oneSeriesAction=selected.length===1&&(norm(newStatus)==='CANCELADO'||norm(newStatus)==='PAUSADO'||(norm(newStatus)==='ABERTO'&&norm(selected[0].status)!=='ABERTO'));
     if(oneSeriesAction){
       const actionLabel=norm(newStatus)==='CANCELADO'?'Cancelar':norm(newStatus)==='PAUSADO'?'Pausar':'Reabrir';
       const ids=await chooseTitleSeriesRows(actionLabel,selected[0],{preselect:'CURRENT'});if(!ids)return;
       const linkedSelection=await chooseParticipantSeriesCascade(actionLabel,selected[0],ids);if(linkedSelection===null)return;
+      if(!requireUnlinkedAdvance594([...ids,...linkedSelection].map(entryById)))return;
       const patrimonialChoice=norm(newStatus)==='CANCELADO'?await choosePatrimonialSourceLifecycle(selected[0],ids,'CANCEL'):'NONE';if(patrimonialChoice==='ABORT')return;
       const masterChanged=await maybeSyncLinkedMasterFromEntry(selected[0],norm(newStatus)==='CANCELADO'?'CANCEL':norm(newStatus)==='PAUSADO'?'PAUSE':'OPEN');
       const result=applyTitleSeriesSelectedStatus(selected[0],ids,norm(newStatus)==='CANCELADO'?'CANCELADO':norm(newStatus)==='PAUSADO'?'PAUSADO':'ABERTO',linkedSelection);
@@ -14360,6 +14377,7 @@ function bulkStatusModal(entries){
         for(const id of picked||[])if(!originallySelected.has(String(id)))bulkLinkedSharingIds.add(String(id));
       }
     }
+    if(!requireUnlinkedAdvance594([...bulkLinkedSharingIds].map(entryById)))return;
     const patrimonialBulkPlans=[];
     if(lifecycleAction==='CANCEL'){
       const patrimonialSeries=new Map();
@@ -14380,6 +14398,11 @@ function bulkStatusModal(entries){
 
     for(const e of bulkStatusTargets){
       if(norm(e.status)===norm(newStatus))continue;
+      if(deferNextMonth&&advanceProtectedEntry594(e)){
+        markEntryDeferred595(e,'BULK_STATUS_UPDATE');
+        changed++;
+        continue;
+      }
 
       const old=deepClone(e);
       e.status=newStatus;
@@ -14416,6 +14439,7 @@ function bulkDestinationModal(entries){
     return;
   }
 
+  if(!requireUnlinkedAdvance594(selected))return;
   modalOpen(`<div class="modal-head"><h2>Mudar destino em lote</h2><button class="icon-btn" id="modalX">×</button></div>
     <div class="modal-body">
       <div class="callout" style="margin-bottom:14px"><b>${selected.length} título(s) selecionado(s).</b><br>Escolha abaixo o novo Destino. A lista é a mesma utilizada na edição individual do lançamento.</div>
@@ -14432,6 +14456,7 @@ function bulkDestinationModal(entries){
 
   $('#modalX').onclick=$('#bulkDestinationCancel').onclick=modalClose;
   $('#bulkDestinationConfirm').onclick=async()=>{
+    if(!requireUnlinkedAdvance594(selected))return;
     const raw=$('#bulkDestinationValue').value;
     const destination=parseDestination(raw);
     if(isDemGenerated591(destination)&&!allowDemGenerated591(selected))return;
@@ -14474,6 +14499,7 @@ async function setSelectedDestinationDemGenerated(){
   if(!requireOperationalPeriod(State.year,State.month,'alterar o destino'))return;
   const selected=[...State.selected].map(id=>activeEntries().find(e=>e.id===id)).filter(e=>e&&e.year===State.year&&e.month===State.month);
   if(!selected.length){toast('Selecione um ou mais lançamentos para preencher o destino com DEM. GERADO.','bad');return;}
+  if(!requireUnlinkedAdvance594(selected))return;
   if(!allowDemGenerated591(selected))return;
   if(!confirm(`Preencher o DESTINO de ${selected.length} lançamento(s) selecionado(s) com DEM. GERADO?`))return;
   for(const e of selected){
@@ -16741,7 +16767,7 @@ function applyTitleDetailsScopeToSeries(entry,{contentChangedKeys=[],scopeChange
   const currentPosition=Math.max(0,series.findIndex(row=>String(row.id)===String(entry.id)));
   let updated=0,skipped=0;
   for(const row of series.slice(currentPosition+1)){
-    if(!periodAllowsOperations(row.year,row.month)){skipped++;continue;}
+    if(advanceProtectedEntry594(row)||!periodAllowsOperations(row.year,row.month)){skipped++;continue;}
     const old=deepClone(row);
     const priorScopes=titleDetailRepeats(row);
     row.repeatBoletoCode=priorScopes.boleto;
@@ -17772,6 +17798,7 @@ function applySharingPlanToSelectedRows(sourceEntry,sharingPlan,selectedIds){
   return {updated,skipped};
 }
 function applyStatusToRows(rows,targetStatus,operation='SERIES_STATUS'){
+  if(!requireUnlinkedAdvance594(rows))return 0;
   const impactedCards=new Map();let changed=0;
   for(const row of rows){
     if(!row||row.deleted||!periodAllowsOperations(row.year,row.month)||norm(row.status)===norm(targetStatus))continue;
@@ -17790,7 +17817,6 @@ function selectedSeriesRows(entry,selectedIds){
 }
 function applyTitleSeriesSelectedStatus(entry,selectedIds,targetStatus,linkedSelection=false){
   const sourceRows=selectedSeriesRows(entry,selectedIds);
-  const sourceChanged=applyStatusToRows(sourceRows,targetStatus,targetStatus==='CANCELADO'?'TITLE_SERIES_CANCEL':targetStatus==='ABERTO'?'TITLE_SERIES_REOPEN':'TITLE_SERIES_STATUS');
   let participantChanged=0;
   let linkedRows=[];
   if(Array.isArray(linkedSelection)){
@@ -17799,6 +17825,8 @@ function applyTitleSeriesSelectedStatus(entry,selectedIds,targetStatus,linkedSel
     // Compatibilidade com chamadas antigas que ainda enviem true.
     linkedRows=linkedParticipantRowsForSelection(entry,selectedIds);
   }
+  if(!requireUnlinkedAdvance594([...sourceRows,...linkedRows]))return {sourceChanged:0,participantChanged:0};
+  const sourceChanged=applyStatusToRows(sourceRows,targetStatus,targetStatus==='CANCELADO'?'TITLE_SERIES_CANCEL':targetStatus==='ABERTO'?'TITLE_SERIES_REOPEN':'TITLE_SERIES_STATUS');
   if(linkedRows.length)participantChanged=applyStatusToRows(linkedRows,targetStatus,targetStatus==='CANCELADO'?'SHARING_SERIES_CANCEL':targetStatus==='ABERTO'?'SHARING_SERIES_REOPEN':'SHARING_SERIES_STATUS');
   return {sourceChanged,participantChanged};
 }
@@ -17830,6 +17858,7 @@ function cancelTitleSeriesScope(entry,scopeOrIds,includeParticipants=false){
   return applyTitleSeriesSelectedStatus(entry,sourceRows.map(r=>r.id),'CANCELADO',includeParticipants);
 }
 function deleteRowsPreservingAudit(rows,operation='SERIES_DELETE'){
+  if(!requireUnlinkedAdvance594(rows))return 0;
   const impactedCards=new Map();let changed=0;
   for(const row of rows){
     if(!row||row.deleted||!periodAllowsOperations(row.year,row.month))continue;
@@ -17854,6 +17883,7 @@ function deleteTitleSeriesScope(entry,scopeOrIds,linkedSelection=false){
     participantRows=linkedParticipantRowsForSelection(entry,ids);
   }
 
+  if(!requireUnlinkedAdvance594([...sourceRows,...participantRows]))return {sourceChanged:0,participantChanged:0};
   // Captura origem + vinculados ANTES de excluir qualquer linha.
   const sourceChanged=deleteRowsPreservingAudit(sourceRows,'TITLE_SERIES_DELETE');
   const participantChanged=participantRows.length
@@ -17928,9 +17958,11 @@ async function maybeSyncLinkedMasterFromEntry(entry,action){
 }
 async function deleteEntrySeriesInteractive(entry,{closeModalOnSuccess=false}={}){
   if(!entry)return false;
+  if(!requireUnlinkedAdvance594([entry]))return false;
   if(!periodAllowsOperations(entry.year,entry.month)){toast(periodOperationMessage(entry.year,entry.month,'excluir este título'),'bad');return false;}
   const selectedIds=await chooseTitleSeriesRows('Excluir',entry,{preselect:'CURRENT'});if(!selectedIds)return false;
   const linkedSelection=await chooseParticipantSeriesCascade('Excluir',entry,selectedIds);if(linkedSelection===null)return false;
+  if(!requireUnlinkedAdvance594([...selectedIds,...linkedSelection].map(entryById)))return false;
   const patrimonialChoice=await choosePatrimonialSourceLifecycle(entry,selectedIds,'DELETE');if(patrimonialChoice==='ABORT')return false;
   const masterChanged=await maybeSyncLinkedMasterFromEntry(entry,'DELETE');
   const result=deleteTitleSeriesScope(entry,selectedIds,linkedSelection);
@@ -18663,7 +18695,7 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
       <div class="field span-4"><div class="help"><b>Parcelas:</b> informe a quantidade e o Valor. O histórico abaixo é preenchido automaticamente. Para mudar qualquer parcela, edite o valor na própria linha e escolha <b>Confirmar só esta</b> ou <b>Confirmar esta + seguintes</b>.</div></div>
       <div class="installment-history-live" id="fInstallmentHistory"></div>
 
-      <div class="field entry-priority-field"><label>Status</label><select id="fStatus">${STATUSES.map(s=>`<option ${norm(e.status)===norm(s)?'selected':''}>${esc(s)}</option>`).join('')}</select></div>
+      <div class="field entry-priority-field"><label>Status</label><select id="fStatus">${STATUSES.map(s=>`<option value="${esc(s)}" ${norm(e.status)===norm(s)?'selected':''}>${esc(advanceStatusLabel594(s))}</option>`).join('')}</select></div>
       <div class="field entry-priority-field"><label>Destino / EM</label><select id="fDestination">${destinationOptions(e.destination)}</select>${existing&&pendingSharedCard591(existing)?'<div class="help">Aguardando cartão. Transfira a despesa de origem para liberar o DEM. GERADO.</div>':''}</div>
       <div class="field span-2 entry-priority-field" id="fNextMonthCardField" style="display:${['RECEIVABLE','PAYABLE'].includes(e.type)&&norm(e.status)==='A APROPRIAR'?'flex':'none'}"><label class="req">Ao chegar no mês de vencimento</label><select id="fNextMonthCard" required>${entryNextMonthCardOptions(e.arrivalCurrentModule?'':(e.nextMonthCardId||e.installmentStagingFinalCardId||''),!!e.arrivalCurrentModule)}</select><div class="help">Obrigatório quando o Status for A APROPRIAR. Escolha explicitamente Manter no módulo atual ou um Cartão. A regra financeira atual permanece a mesma.</div></div>
       <div class="field span-2 entry-priority-field" id="fFutureCardTransferToggleField">
@@ -21538,12 +21570,15 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
         const participantChoice=await chooseParticipantSeriesCascade(actionLabel,existing,seriesStatusSelection);
         if(participantChoice===null)return;
         seriesStatusParticipants=participantChoice;
+        if(!requireUnlinkedAdvance594([...seriesStatusSelection,...seriesStatusParticipants].map(entryById)))return;
         if(requested==='CANCELADO'){patrimonialStatusChoice=await choosePatrimonialSourceLifecycle(existing,seriesStatusSelection,'CANCEL');if(patrimonialStatusChoice==='ABORT')return;}
         linkedMasterChanged=await maybeSyncLinkedMasterFromEntry(existing,requested==='CANCELADO'?'CANCEL':requested==='PAUSADO'?'PAUSE':'OPEN');
         if(!seriesStatusSelection.map(String).includes(String(existing.id)))newObj.status=existing.status;
       }
     }
 
+    const dirtyScheduleIds=(mainInstallmentStagingPlan||[]).filter(row=>row.dirty&&row.entryId).map(row=>row.entryId);
+    if(existing&&!requireUnlinkedAdvance594([existing,...[...seriesDataSelection,...linkedDataSelection,...dirtyScheduleIds].map(entryById)]))return;
     applyStatusFinancials(newObj,existing);
     const submissionPayload558=existing?null:captureEntryLoadPayload();
     if(submissionPayload558){
@@ -21658,6 +21693,7 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
       newAdvanceSnapshot=deepClone(State.db);
     }
     if(thirdPartiesRoute&&!validateClosedCardThirdParties592(thirdPartiesRoute))return;
+    if(existing&&!requireUnlinkedAdvance594([existing]))return;
     if(!brPlanValid419(budgetReservationPlan)){toast('A Reserva mudou. Confirme novamente o lançamento.','bad');return;}
     if(!existing&&(budgetReservationPlan.allocations.length||newObj.budgetOverrunApproval559?.length)&&!CYCLE_TRANSACTION){
       const snapshot=deepClone(State.db),auditIds=[...PENDING_OPERATION_AUDIT_IDS],started=PENDING_OPERATION_STARTED_AT;
@@ -22408,7 +22444,7 @@ function installmentEditableHistoryHTML(entry,plan,opts={}){
     const competenceHTML=schedule
       ?`<div class="installment-schedule-field"><small>Competência</small><input class="${prefix}-schedule-competence" data-index="${i}" value="${esc(schedule.competence||period.competence)}" ${scheduleEditable?'':'disabled'}></div>`
       :`<div class="installment-edit-meta"><small>Competência</small>${esc(period.competence)}${isCurrent?'<span class="installment-current-badge">PARCELA ATUAL</span>':''}</div>`;
-    const scheduleFields=schedule?`<div class="installment-schedule-field"><small>Status</small><select class="${prefix}-schedule-status" data-index="${i}" ${scheduleEditable?'':'disabled'}>${STATUSES.map(st=>`<option value="${esc(st)}" ${norm(status)===norm(st)?'selected':''}>${esc(st)}</option>`).join('')}</select></div>
+    const scheduleFields=schedule?`<div class="installment-schedule-field"><small>Status</small><select class="${prefix}-schedule-status" data-index="${i}" ${scheduleEditable?'':'disabled'}>${STATUSES.map(st=>`<option value="${esc(st)}" ${norm(status)===norm(st)?'selected':''}>${esc(advanceStatusLabel594(st))}</option>`).join('')}</select></div>
       <div class="installment-schedule-field"><small>Destino</small><select class="${prefix}-schedule-destination" data-index="${i}" ${scheduleEditable?'':'disabled'}>${destinationOptions(schedule.destination)}</select></div>
       <div class="installment-schedule-field"><small>Ao chegar no mês de vencimento</small><select class="${prefix}-schedule-arrival" data-index="${i}" ${scheduleEditable?'':'disabled'}>${nextMonthCardOptions(schedule.nextMonthCardId||schedule.finalCardId)}</select></div>`:'';
 
@@ -22584,6 +22620,7 @@ function deferredContinuationSchedule(source,target){
   return {status:'A APROPRIAR',destination:{type:'CUSTOM',targetId:'SEM DEFINIÇÃO'},destinationLabel:'SEM DEFINIÇÃO',dueDay:explicitDue.day,dueDate:source.dueDate};
 }
 function applyDeferredContinuationSchedule(targetEntry,source,target){
+  if(advanceProtectedEntry594(source))targetEntry.deferredLinkedAdvanceOrigin595=source.deferredLinkedAdvanceOrigin595||source.id;
   const rule=deferredContinuationSchedule(source,target);
   targetEntry.status=rule.status;targetEntry.destination=rule.destination;targetEntry.destinationLabel=rule.destinationLabel;
   if(rule.dueDay!=null)targetEntry.dueDay=rule.dueDay;
@@ -22598,7 +22635,7 @@ function duplicateOf(target,nextInst,targetMeta){return activeEntries().find(x=>
 });}
 function isAdvanceTransferCandidate(e){
   if(!e||!['RECEIVABLE','PAYABLE'].includes(e.type))return false;
-  return norm(e.note).includes('ADIANTAMENTO')||norm(e.status)==='ADIANTADO'||!!e.advanceGroupId;
+  return norm(e.note).includes('ADIANTAMENTO')||['ADIANTADO','ADIANTAMENTO'].includes(norm(e.status))||!!(e.advanceGroupId||e.deferredAdvanceSource595);
 }
 function sameAdvanceParticipant(a,b){
   if(!a||!b)return false;
@@ -22792,6 +22829,7 @@ function sameMonthCardTransferRowEligibility(e,{allowAnyOpenPeriod=false}={}){
   // v1.291 — a operação MANUAL continua restrita à competência exibida.
   // Somente a automação do Contrato, após seleção explícita de mês ABERTO, pode operar outra competência.
   if(!allowAnyOpenPeriod&&(Number(e.year)!==Number(State.year)||Number(e.month)!==Number(State.month)))return {ok:false,reason:'O título não pertence à competência atual.'};
+  if(advanceProtectedEntry594(e))return {ok:false,reason:advanceOperationMessage594(e)};
   if(sameMonthCardTransferAlreadyExecuted(e))return {ok:false,reason:'JÁ TRANSFERIDO'};
   const value=roundMoney2(Number(effectiveBalance(e))||0);if(Math.abs(value)<.005)return {ok:false,reason:'SALDO ZERADO'};
   return {ok:true,value};
@@ -22919,7 +22957,7 @@ async function transferSelected(){
   // mesmo que pertença à mesma série e esteja fisicamente na mesma competência.
   // A lógica automática de abertura/encerramento mensal permanece inalterada.
   let ids=[...State.selected];if(!ids.length){toast('Selecione pelo menos um lançamento.','bad');return}
-  const sourceEntries=ids.map(id=>activeEntries().find(x=>x.id===id)).filter(Boolean);if(!requireOperationalEntries(sourceEntries,'usar Próximo mês'))return;
+  const sourceEntries=ids.map(id=>activeEntries().find(x=>x.id===id)).filter(Boolean);if(!requireOperationalEntries(sourceEntries,'usar Próximo mês',{allowAdvanceTransfer:true}))return;
   if(!confirm(`Deseja realmente prosseguir com a transferência de ${ids.length} lançamento(s)?`))return;
   const snapshot=deepClone(State.db);let n=0,skipped=0;const messages=[];
   try{
@@ -22978,7 +23016,7 @@ async function transferOne(e,allowContinuation){
   if(!advanceCtx.special){
     if(deferred&&exactSourceTransferExistsForTarget(e,next))return {created:0,reason:'already-deferred'};
     const dup=deferred?null:duplicateOf({...e,year:next.year,month:next.month},nextInst,meta);
-    if(dup){const ch=await (e.cycleAcquisitionId?choiceModalStacked:choiceModal)('Lançamento já transferido',`Já existe um lançamento semelhante no próximo período.<br><br><b>${esc(nextInst||'')}</b> • ${esc(e.description||'')} • ${esc(e.participantName||'')}<br>${fmtMoney(abs(value))}`,[...(!e.cycleAcquisitionId?[{value:'update',label:'Atualizar somente o valor',class:'success'}]:[]),{value:'new',label:'Criar novo'},{value:'cancel',label:'Cancelar',class:'danger'}]);if(ch==='cancel'){if(e.cycleAcquisitionId&&CYCLE_TRANSACTION)throw Error('Criação de parcela cancelada. Aquisição integralmente revertida.');return {created:0};}if(ch==='update'){const old=deepClone(dup);dup.amount=value;dup.balance=openLike(dup.status)?value:dup.balance;if(e.rateioGroupId){dup.rateioGroupId=e.rateioGroupId;dup.rateioRootEntryId=e.rateioRootEntryId||e.id;dup.rateioTotal=e.rateioTotal??null;dup.rateioTotalAbs=e.rateioTotalAbs??null;dup.rateioOperationTotalValue=e.rateioOperationTotalValue??null;dup.rateioInvoiceInstallmentPlan=deepClone(entryRateioInvoicePlan(e));dup.rateioLineIndex=e.rateioLineIndex??null;dup.rateioLineCount=e.rateioLineCount??null;dup.rateioRole=e.rateioRole||'SOURCE';}dup.manualInvoiceBadgePlan=deepClone(manualInvoicePlan);dup.manualInvoiceBadgeEnabled=quoteInvoicePlanValueValid(manualInvoiceTargetValue);dup.manualInvoiceBadgeValue=quoteInvoicePlanValueValid(manualInvoiceTargetValue)?roundMoney2(Number(manualInvoiceTargetValue)):null;dup.updatedAt=nowISO();auditDiff('ENTRY',dup.id,old,dup,'TRANSFER_UPDATE');createTransaction(dup,'TRANSFER_UPDATE',true);if(dup.type==='CARD'&&dup.cardId)syncCardBill(dup.year,dup.month,dup.cardId,true);database().transfers.push({id:uid('TRF'),sourceEntryId:e.id,targetEntryId:dup.id,mode:'UPDATE',createdAt:nowISO()});return {created:0,updated:1,target:dup};}}
+    if(dup){const ch=await (e.cycleAcquisitionId?choiceModalStacked:choiceModal)('Lançamento já transferido',`Já existe um lançamento semelhante no próximo período.<br><br><b>${esc(nextInst||'')}</b> • ${esc(e.description||'')} • ${esc(e.participantName||'')}<br>${fmtMoney(abs(value))}`,[...(!e.cycleAcquisitionId?[{value:'update',label:'Atualizar somente o valor',class:'success'}]:[]),{value:'new',label:'Criar novo'},{value:'cancel',label:'Cancelar',class:'danger'}]);if(ch==='cancel'){if(e.cycleAcquisitionId&&CYCLE_TRANSACTION)throw Error('Criação de parcela cancelada. Aquisição integralmente revertida.');return {created:0};}if(ch==='update'){if(!requireUnlinkedAdvance594([dup]))return {created:0,reason:'advance-linked'};const old=deepClone(dup);dup.amount=value;dup.balance=openLike(dup.status)?value:dup.balance;if(e.rateioGroupId){dup.rateioGroupId=e.rateioGroupId;dup.rateioRootEntryId=e.rateioRootEntryId||e.id;dup.rateioTotal=e.rateioTotal??null;dup.rateioTotalAbs=e.rateioTotalAbs??null;dup.rateioOperationTotalValue=e.rateioOperationTotalValue??null;dup.rateioInvoiceInstallmentPlan=deepClone(entryRateioInvoicePlan(e));dup.rateioLineIndex=e.rateioLineIndex??null;dup.rateioLineCount=e.rateioLineCount??null;dup.rateioRole=e.rateioRole||'SOURCE';}dup.manualInvoiceBadgePlan=deepClone(manualInvoicePlan);dup.manualInvoiceBadgeEnabled=quoteInvoicePlanValueValid(manualInvoiceTargetValue);dup.manualInvoiceBadgeValue=quoteInvoicePlanValueValid(manualInvoiceTargetValue)?roundMoney2(Number(manualInvoiceTargetValue)):null;dup.updatedAt=nowISO();auditDiff('ENTRY',dup.id,old,dup,'TRANSFER_UPDATE');createTransaction(dup,'TRANSFER_UPDATE',true);if(dup.type==='CARD'&&dup.cardId)syncCardBill(dup.year,dup.month,dup.cardId,true);database().transfers.push({id:uid('TRF'),sourceEntryId:e.id,targetEntryId:dup.id,mode:'UPDATE',createdAt:nowISO()});return {created:0,updated:1,target:dup};}}
   }
   let catId=e.categoryId,subId=e.subcategoryId,catName=e.categoryName,subName=e.subcategoryName,clip=e.clip;
   if(deferred){const out=database().categories.find(c=>norm(c.name)==='OUTROS');const sub=database().subcategories.find(s=>s.categoryId===out?.id&&norm(s.name)==='OUTROS');catId=out?.id||catId;subId=sub?.id||subId;catName=out?.name||'OUTROS';subName=sub?.name||'Outros';clip='>';}
@@ -24033,7 +24071,7 @@ function openMovementCenter(config={}){
       <div class="field span-2"><label class="req">Participante</label><input id="movementExcessParticipant" list="movementParticipantList" autocomplete="off" value="${esc(initialParticipant)}"></div>
       <div class="field"><label class="req">Categoria</label><select id="movementExcessCategory">${categoryOptions('')}</select></div><div class="field"><label class="req">Subcategoria</label><select id="movementExcessSubcategory">${subcategoryOptions('','')}</select></div>
       <div class="field span-2"><label class="req">Vencimento do novo título</label><input id="movementExcessDueDate" type="date"><div class="help">Se o vencimento ficar em outra competência, serão liberados Status, Destino e Ao chegar no mês de vencimento para este novo título.</div></div>
-      <div class="field" id="movementExcessStatusField" style="display:none"><label>Status</label><select id="movementExcessStatus">${STATUSES.map(s=>`<option value="${esc(s)}" ${norm(s)==='ABERTO'?'selected':''}>${esc(s)}</option>`).join('')}</select></div>
+      <div class="field" id="movementExcessStatusField" style="display:none"><label>Status</label><select id="movementExcessStatus">${STATUSES.map(s=>`<option value="${esc(s)}" ${norm(s)==='ABERTO'?'selected':''}>${esc(advanceStatusLabel594(s))}</option>`).join('')}</select></div>
       <div class="field" id="movementExcessDestinationField" style="display:none"><label>Destino</label><select id="movementExcessDestination">${destinationOptions(null)}</select></div>
       <div class="field span-2" id="movementExcessArrivalField" style="display:none"><label>Ao chegar no mês de vencimento</label><select id="movementExcessArrivalCard">${nextMonthCardOptions('')}</select><div class="help">Opcional. Se escolher um Cartão, o vínculo fica reservado para quando o título chegar à competência do vencimento.</div></div>
       <div class="field span-4"><label>Observação</label><input id="movementExcessNote" list="movementExcessReserveList" autocomplete="off"><datalist id="movementExcessReserveList">${reserveOptions}</datalist></div>
@@ -24469,7 +24507,7 @@ async function permuteSelected(config={}){
   const sourceType=selectedLogicalTypes.size===1?[...selectedLogicalTypes][0]:(selectedLogicalTypes.has(currentType)?currentType:[...selectedLogicalTypes][0]);
   const oppositeType=sourceType==='RECEIVABLE'?'PAYABLE':'RECEIVABLE';
   const sourceDirection=sourceType==='RECEIVABLE'?1:-1,oppositeDirection=oppositeType==='RECEIVABLE'?1:-1;
-  const allParticipantEntries=periodEntries().filter(e=>['RECEIVABLE','PAYABLE'].includes(e.type)&&permutationParticipantKey(e)===participantKey&&openLike(e.status)&&abs(effectiveBalance(e))>0.004&&permutationLogicalType(e));
+  const allParticipantEntries=periodEntries().filter(e=>['RECEIVABLE','PAYABLE'].includes(e.type)&&!advanceProtectedEntry594(e)&&permutationParticipantKey(e)===participantKey&&openLike(e.status)&&abs(effectiveBalance(e))>0.004&&permutationLogicalType(e));
   const selectedSourceEntries=eligibleSelected.filter(e=>permutationLogicalType(e)===sourceType);
   const crossStoredSourceEntries=allParticipantEntries.filter(e=>permutationLogicalType(e)===sourceType&&e.type!==sourceType);
   const sourceEntries=[...new Map([...selectedSourceEntries,...crossStoredSourceEntries].map(e=>[e.id,e])).values()].sort(compareEntrySort);
@@ -24755,7 +24793,7 @@ function advanceAllocationObject(source,amountAbs,groupId){
   return {linkId:uid('ADVLNK'),advanceGroupId:groupId,sourceEntryId:future?null:source.id,titleId:source.titleId||null,installmentId:future?null:(source.installmentId||null),participantId:source.participantId||null,participantName:source.participantName||null,description:source.description||null,year:source.year,month:source.month,competence:source.competence||periodKey(source.year,source.month),amountAbs:roundMoney2(Math.abs(amountAbs)),settledAbs:0,
     futureVirtual:future,futureInstallmentIndex:future?Number(source.futureInstallmentIndex||0):null,futureInstallmentTotal:future?Number(source.futureInstallmentTotal||0):null,futureReferenceKey:future?(source.futureReferenceKey||advanceFutureRefKey(source)):null,futureLogicalReferenceKey:future?(source.futureLogicalReferenceKey||advanceFutureLogicalRefKey(source)):null,futureSeriesKey:future?(source.futureSeriesKey||advanceInstallmentFamilyKey(source,source.futureInstallmentTotal)):null,futureSourceEntryId:future?(source.futureSourceEntryId||null):null,createdAt:nowISO()};
 }
-function advanceTitleSelectionCap(e){if(!e||e.deleted||isCancelled(e.status))return 0;return e.advanceFutureVirtual?roundMoney2(Math.max(0,Math.abs(Number(e.amount)||0)-advanceReservedAmountForFutureRef(e))):roundMoney2(Math.max(0,advanceAvailableForTitle(e)));}
+function advanceTitleSelectionCap(e){if(!e||e.deleted||isCancelled(e.status)||advanceProtectedEntry594(e))return 0;return e.advanceFutureVirtual?roundMoney2(Math.max(0,Math.abs(Number(e.amount)||0)-advanceReservedAmountForFutureRef(e))):roundMoney2(Math.max(0,advanceAvailableForTitle(e)));}
 function advanceSelectedModal(entries,cp){
   const caps=new Map(entries.map(e=>[e.id,advanceTitleSelectionCap(e)]));
   const availableEntries=entries.filter(e=>(caps.get(e.id)||0)>.004);
@@ -24812,11 +24850,11 @@ function reconcileAdvanceSamePeriod(counterpart,allocations,targetType,targetId,
   advanceApplySettledToEntry(counterpart,items);recalculateLedgerBalances(targetType,targetId,counterpart.year,counterpart.month);return total;
 }
 async function advanceSelected(){
+  if(!requireUnlinkedAdvance594([...State.selected].map(entryById)))return;
   const sourceType=State.view==='receivable'?'RECEIVABLE':State.view==='payable'?'PAYABLE':null;if(!sourceType){toast('O adiantamento está disponível em A Receber e A Pagar.','bad');return;}
-  const selected=filterList(periodEntries(sourceType)).slice().sort(compareEntrySort).filter(e=>State.selected.has(e.id));if(!selected.length){toast('Selecione pelo menos um título para registrar como adiantado.','bad');return;}
+  const selected=filterList(periodEntries(sourceType)).slice().sort(compareEntrySort).filter(e=>State.selected.has(e.id));if(!selected.length){toast('Selecione pelo menos um título para registrar um adiantamento.','bad');return;}
   if(new Set(selected.map(financialDirection)).size>1){toast('Faça adiantamentos de títulos normais e estornos separadamente.','bad');return;}
-  // Existing links reserve only their remaining amount; partial balances remain eligible.
-  const entries=selected.filter(e=>!isCancelled(e.status)&&(advanceTitleSelectionCap(e)>.004||advanceTitleLinked522(e)));if(!entries.length){toast('Os títulos selecionados não possuem saldo disponível para novo adiantamento.','bad');return;}
+  const entries=selected.filter(e=>advanceTitleSelectionCap(e)>.004);if(!entries.length){toast('Os títulos selecionados não possuem saldo disponível para novo adiantamento.','bad');return;}
   const cp=calendarCurrentPeriod();if(!periodAllowsOperations(cp.year,cp.month)){toast(`O mês corrente ${MONTHS[cp.month-1]} de ${cp.year} precisa estar ABERTO para registrar o adiantamento.`,'bad');return;}
   const other=otherCategoryPair();if(!other||!other.subcategoryId){toast('Não localizei OUTROS / Outros.','bad');return;}if(!advanceDestinationOptions()){toast('Cadastre pelo menos uma Conta ou Carteira ativa.','bad');return;}
   const vals=await advanceSelectedModal(entries,cp);if(!vals)return;const [targetType,targetId]=String(vals.target).split(':');if(!targetId||!['ACCOUNT','WALLET'].includes(targetType)){toast('Conta ou Carteira inválida.','bad');return;}
@@ -24825,6 +24863,7 @@ async function advanceSelected(){
   const advanceImmediate=allocations.filter(x=>Number(x.entry.year)===Number(cp.year)&&Number(x.entry.month)===Number(cp.month));
   const advanceImpact=advanceImmediate.length?`\n\nALTERAÇÃO IMEDIATA EM TÍTULO/PARCELA:\n${advanceImmediate.slice(0,8).map(x=>`${x.entry.description||x.entry.id}: saldo atual ${fmtMoney(Math.abs(Number(x.entry.balance??x.entry.amount)||0))} → será reconciliado em ${fmtMoney(x.amountAbs)}`).join('\n')}${advanceImmediate.length>8?`\n... e mais ${advanceImmediate.length-8} título(s).`:''}`:`\n\nNesta competência não haverá alteração imediata nos títulos futuros; será criado somente o vínculo por ID até a competência correta.`;
   if(!confirm(`CONFIRMAR ADIANTAMENTO?\n\nTítulos vinculados: ${allocations.length}\nTotal: ${fmtSignedMoney(financialDirection(allocations[0].entry)*vals.totalAbs)}\nDestino: ${targetName}\nData da baixa: ${fmtDate(vals.date)}${advanceImpact}\n\nCada valor ficará vinculado ao ID exato do título/parcela. Títulos da competência corrente serão reconciliados imediatamente; títulos futuros somente quando a transferência chegar à competência deles.`))return;
+  if(!requireUnlinkedAdvance594(allocations.map(x=>x.entry)))return;
   const snapshot=deepClone(State.db),groupId=uid('ADIANT');
   try{let created=0,reconciled=0;for(const x of allocations){const r=createAdvancePair(x.entry,targetType,targetId,vals.date,cp,other,groupId,x.amountAbs);if(!r)continue;created++;if(x.entry.year===cp.year&&x.entry.month===cp.month)reconciled+=reconcileAdvanceSamePeriod(r.opposite,[r.allocation],targetType,targetId,vals.date,groupId);}recalculateLedgerBalances(targetType,targetId,cp.year,cp.month);addAudit('ADVANCE',groupId,'CREATE_EXACT_LINKS',null,null,{sourceYear:State.year,sourceMonth:State.month,currentYear:cp.year,currentMonth:cp.month,targetType,targetId,settlementDate:vals.date,sourceIds:allocations.map(x=>x.entry.id),allocations:allocations.map(x=>({sourceEntryId:x.entry.id,amountAbs:x.amountAbs})),count:created,total:financialDirection(allocations[0].entry)*vals.totalAbs,reconciledNow:reconciled});await persist(`Adiantamento vinculado a ${created} título(s)`);State.selected.clear();toast(`Adiantamento de ${fmtMoney(vals.totalAbs)} registrado. ${reconciled?fmtMoney(reconciled)+' reconciliado(s) na competência atual; ':''}os demais vínculos seguirão pelo ID até a competência correta.`,'good');render();}catch(err){State.db=snapshot;resetPendingOperationContext();console.error(err);toast(`Erro no adiantamento: ${err.message||'operação revertida.'}`,'bad');}
 }
@@ -25401,7 +25440,7 @@ async function aggregateSelected(){
 // contramovimento de neutralização e as novas parcelas.
 // =========================================================
 function reparcelEligibleEntry(e){
-  return !!e&&!e.deleted&&['RECEIVABLE','PAYABLE'].includes(e.type)&&
+  return !!e&&!e.deleted&&!advanceProtectedEntry594(e)&&['RECEIVABLE','PAYABLE'].includes(e.type)&&
     Number(e.year)===Number(State.year)&&Number(e.month)===Number(State.month)&&
     !isCancelled(e.status)&&openLike(e.status)&&Math.abs(Number(effectiveBalance(e)||0))>0.004;
 }
@@ -25735,6 +25774,7 @@ function openReparcelTitlesModal(pageEntries=[]){
       capturePlanInputs();const settlementParsed=parseEntryDateInput($('#rpSettlementDate').value,State.year,State.month,{due:false});state.settlementDate=settlementParsed.date||String($('#rpSettlementDate').value||'').trim();const targetRaw=$('#rpTarget').value||'';if(targetRaw){const [t,id]=targetRaw.split(':');state.targetType=t;state.targetId=id;}
       const selectedNow=state.selectedEntries(),totalNow=state.totalSigned();
       if(!selectedNow.length){toast('Selecione pelo menos um título para parcelar.','bad');return;}
+      if(!requireUnlinkedAdvance594(selectedNow))return;
       if(Math.abs(totalNow)<=0.004){toast('O SALDO LÍQUIDO É ZERO. NÃO HÁ VALOR PARA PARCELAR.','bad');return;}
       const first=selectedNow[0];if(selectedNow.some(e=>!reparcelSameParticipant(first,e))){toast('PARA PARCELAR, TODOS OS TÍTULOS DEVEM PERTENCER AO MESMO PARTICIPANTE.','bad');return;}
       if(!['ACCOUNT','WALLET'].includes(state.targetType)||!state.targetId){toast('Selecione a Conta ou Carteira da baixa.','bad');$('#rpTarget').focus();return;}
@@ -25877,6 +25917,7 @@ async function settleSelected(){
 }
 
 function settleOne(e,targetType,targetId,date,settlementAmountAbs,meta={}){
+  if(!['ADIANTAMENTO_TRANSFER','ADIANTAMENTO_MESMO_MES'].includes(meta.operation)&&advanceProtectedEntry594(e))throw Error(advanceOperationMessage594(e));
   const old=deepClone(e);
   const original=Number(e.amount||0);
   const direction=financialDirection(e);
@@ -26037,6 +26078,7 @@ async function deleteSelected(){
     if(selectedIds===null)return;
     const linkedSelection=await chooseParticipantSeriesCascade('Excluir',group.entry,selectedIds);
     if(linkedSelection===null)return;
+    if(!requireUnlinkedAdvance594([...selectedIds,...linkedSelection].map(entryById)))return;
     const patrimonialChoice=await choosePatrimonialSourceLifecycle(group.entry,selectedIds,'DELETE');if(patrimonialChoice==='ABORT')return;
     plans.push({entry:group.entry,selectedIds,linkedSelection,patrimonialChoice});
   }
@@ -28589,7 +28631,7 @@ async function endPeriodMonth(period){
     const before=deepClone(State.db),pendingIds=[...PENDING_OPERATION_AUDIT_IDS],pendingStarted=PENDING_OPERATION_STARTED_AT;
     try{
       const rows=monthEndUnpostponedBalances419(period.year,period.month);
-      for(const e of rows){const old=deepClone(e);e.status='ADIADO P/ MÊS';e.updatedAt=nowISO();auditDiff('ENTRY',e.id,old,e,'MONTH_END_POSTPONE_STATUS');createTransaction(e,'MONTH_END_POSTPONE_STATUS',true);}
+      for(const e of rows)markEntryDeferred595(e,'MONTH_END_POSTPONE_STATUS');
       if(rows.length&&!(await persist(`${rows.length} título(s) alterado(s) para ADIADO P/ MÊS antes do encerramento`)))throw Error('Não foi possível salvar os novos status.');
     }catch(error){
       State.db=before;resetPendingOperationContext();pendingIds.forEach(id=>PENDING_OPERATION_AUDIT_IDS.add(id));PENDING_OPERATION_STARTED_AT=pendingStarted;
@@ -29101,7 +29143,7 @@ function createFullBackupPackage(){
   return {
     authentication,
     backupFormat:FULL_BACKUP_FORMAT,backupVersion:FULL_BACKUP_VERSION,createdAt:nowISO(),
-    app:state.app||'Sistema Financeiro',appVersion:'v1.593',sourceVersion:state.version||null,
+    app:state.app||'Sistema Financeiro',appVersion:'v1.595',sourceVersion:state.version||null,
     ui:{selectedYear:Number(State.year),selectedMonth:Number(State.month),theme:backupTheme()},
     inventory:backupInventory(state.database),integrity:backupIntegrityManifest(state),state
   };
@@ -30625,6 +30667,7 @@ async function contractSyncLaunchedStatus(c,pc,targetStatus,selectedIds=null,opt
   const rows=sourceRows.filter(e=>!selectedSet||selectedSet.has(String(e.id)));
   let changed=0;
   for(const e of rows){
+    if(advanceProtectedEntry594(e))continue;
     // Regra histórica preservada para todas as chamadas antigas. A exceção existe apenas quando
     // o usuário explicitamente escolheu o destino no Cartão na pergunta de status do Contrato.
     if(!includeTransferredCardTargets&&sameMonthCardTransferAlreadyExecuted(e))continue;
@@ -31604,7 +31647,9 @@ function openContractModal(record=null){
       ids=await selectableEntriesModalStacked('Excluir contrato e títulos',`O contrato <b>${esc(record.id)}</b> possui <b>${linked.length}</b> título(s) vinculado(s).<br><br>Selecione quais títulos também devem ser excluídos. O contrato será excluído ao confirmar.`,linked,{preselectedIds:linked.filter(e=>periodAllowsOperations(e.year,e.month)).map(e=>e.id),confirmLabel:'Excluir contrato',confirmClass:'danger',allowEmpty:true});
       if(ids===null)return;
     }else if(!confirm('Excluir este contrato?'))return;
-    if(ids.length)deleteRowsPreservingAudit(contractEntriesByIds(ids),'CONTRACT_DELETE_SELECTED_TITLES');
+    const selectedTitles=contractEntriesByIds(ids);
+    if(!requireUnlinkedAdvance594(selectedTitles))return;
+    if(ids.length)deleteRowsPreservingAudit(selectedTitles,'CONTRACT_DELETE_SELECTED_TITLES');
     const linkedCascade=await cascadeContractRelationsInteractive(record,'DELETE');
     const old=deepClone(record);record.deleted=true;record.updatedAt=nowISO();addAudit('CONTRACT',record.id,'DELETE','deleted',false,true,{snapshot:old,selectedEntryIds:ids,linkedCascade});
     await persist('Contrato e títulos selecionados excluídos');modalClose();toast(`Contrato excluído${ids.length?` • ${ids.length} título(s) selecionado(s) excluído(s)`:''}${linkedCascade.contracts?` • ${linkedCascade.contracts} contrato(s) atrelado(s) excluído(s)`:''}.`,'good');renderContracts();
@@ -32698,6 +32743,7 @@ async function quoteUpdateLinkedTitlesSelected(q,fromPc,selectedIds){
   const rows=quoteLinkedEntries(q,fromPc).filter(e=>set.has(String(e.id)));let updated=0,skipped=0,outsideQty=0;
   for(const e of rows){
     if(sameMonthCardTransferAlreadyExecuted(e)){skipped++;continue;}
+    if(advanceProtectedEntry594(e)){skipped++;continue;}
     if(!periodAllowsOperations(e.year,e.month)){skipped++;continue;}
     if(norm(e.assetTitleRole)==='SHARED'){
       if(quoteUpdateSharedEntryFromPlan(q,e)){updated++;continue;}
@@ -32719,6 +32765,7 @@ async function quoteCancelPayments(q,fromPc){
   const rows=quoteLinkedEntries(q,fromPc);
   let changed=0,skipped=0;
   for(const e of rows){
+    if(advanceProtectedEntry594(e)){skipped++;continue;}
     if(!periodAllowsOperations(e.year,e.month)){skipped++;continue;}
     if(norm(e.status)==='CANCELADO')continue;
     const old=deepClone(e);e.status='CANCELADO';e.updatedAt=nowISO();applyStatusFinancials(e,old);
@@ -36558,7 +36605,7 @@ function demonstrativeEntryValue(e){
 // v1.263 — No Demonstrativo, a leitura é da pessoa que recebe o documento.
 // O Status real do título não é alterado: RECEBIDO é apenas apresentado como PAGO.
 function demonstrativeStatusLabel(status){
-  return norm(status)==='RECEBIDO'?'PAGO':String(status||'').trim();
+  return norm(status)==='RECEBIDO'?'PAGO':advanceStatusLabel594(String(status||'').trim());
 }
 function demonstrativeDueISO(year,month,day){
   const d=Number(day);if(!Number.isFinite(d)||d<1)return '';
@@ -40085,7 +40132,7 @@ const cv325OpenContractV324=openContractV2Modal;
 openContractV2Modal=function(record=null,draft=null){cv325OpenContractV324(record,draft);cv325EnhanceContractModal(record,draft);};
 
 const cv325BackupV324=createFullBackupPackage;
-createFullBackupPackage=function(){const pkg=cv325BackupV324();pkg.appVersion='v1.593';return pkg;};
+createFullBackupPackage=function(){const pkg=cv325BackupV324();pkg.appVersion='v1.595';return pkg;};
 
 // v1.326 — Projeção contratual: a competência aberta é um horizonte,
 // nunca a origem das datas ou uma recorrência financeira independente.
@@ -41063,7 +41110,7 @@ return created;
       if(mode==='BACK')return null;
     }
     const future=contractStopFuture538(c),rows=[...new Map(future.flatMap(x=>x.rows).map(e=>[e.id,e])).values()];
-    const eligible=e=>!isLedgerEntry(e)&&!isClosed(e.status)&&Math.abs(effectiveMovement(e))<0.005&&Math.abs(effectiveBalance(e))>0.004&&Math.abs(Math.abs(effectiveBalance(e))-Math.abs(Number(e.amount)||0))<0.005;
+    const eligible=e=>!advanceProtectedEntry594(e)&&!isLedgerEntry(e)&&!isClosed(e.status)&&Math.abs(effectiveMovement(e))<0.005&&Math.abs(effectiveBalance(e))>0.004&&Math.abs(Math.abs(effectiveBalance(e))-Math.abs(Number(e.amount)||0))<0.005;
     const selected=new Set(rows.filter(eligible).map(e=>e.id));
     const pending=choiceModalStacked('Revisar encerramento e títulos futuros',`<p>${mode==='FINISH'?'O ciclo vigente continua até sua conclusão, sem renovação.':'O contrato será desativado agora; os títulos do ciclo vigente serão preservados.'}</p><p>${future.length} ciclo(s) ainda não iniciado(s) serão cancelados. Selecione os títulos futuros que deseja excluir. Títulos com movimentação ou liquidação ficam preservados.</p><div style="max-height:45vh;overflow:auto">${rows.map(e=>`<label style="display:flex;gap:10px;padding:10px;border-bottom:1px solid #ddd"><input type="checkbox" data-stop-title538="${esc(e.id)}" ${eligible(e)?'checked':'disabled'}><span>${esc(e.description||e.productName||e.id)} · ${esc(e.installment||e.parcel||'')}<br>${esc(e.dueDate||'Sem vencimento')} · ${fmtMoney(e.amount)} · ${esc(e.status||'')} ${eligible(e)?'':' — preservado: movimentado ou liquidado'}</span></label>`).join('')||'<p>Nenhum título já lançado nos ciclos futuros.</p>'}</div><p>Parcelas ainda não lançadas desses ciclos também deixam de ser geradas. O ciclo vigente e seu histórico permanecem.</p>`,[{value:'CONFIRM',label:'Confirmar e salvar',class:'primary'},{value:'BACK',label:'Voltar sem salvar'}]);
     const layer=[...document.querySelectorAll('.stacked-choice-backdrop')].at(-1);
@@ -41074,7 +41121,7 @@ return created;
   window.contractStopApply538=function(c,decision){
     if(!decision||decision.mode==='NONE')return;
     const ids=new Set(decision.cycleIds),rowIds=new Set(decision.entryIds);
-    const rows=contractStopFuture538(c).flatMap(x=>x.rows).filter(e=>rowIds.has(e.id));
+    const rows=contractStopFuture538(c).flatMap(x=>x.rows).filter(e=>rowIds.has(e.id)&&!advanceProtectedEntry594(e));
     cv328DeleteCycleRows([...new Map(rows.map(e=>[e.id,e])).values()],'CONTRACT_FUTURE_CANCEL_538');
     for(const linked of database().contracts||[])for(const b of linked.financialBatches||[])if(ids.has(b.cycleId)){b.cancelled=true;b.cancelledAt=nowISO();}
     c.cancelledCycles538=c.cancelledCycles538||[];
@@ -41113,9 +41160,10 @@ return created;
 
   async function cv328DeleteCycle(contractId,cycleId){
     const c=(database().contracts||[]).find(x=>x.id===contractId);if(!c)return;const planned=cv327Plans(c).find(x=>x.cycleId===cycleId),current=c.currentCycle?.cycleId===cycleId?c.currentCycle:null,historical=(c.cycleHistory||[]).find(x=>x.cycleId===cycleId),cycle=planned||current||historical;if(!cycle)return;const linked=cv328CycleLinkedEntries(c,cycleId),count=linked.rows.length;
+    if(!requireUnlinkedAdvance594(linked.rows))return;
     const msg=`Excluir definitivamente o <b>Ciclo ${esc(cycle.cycleNumber)}</b>?${count?`<br><br>Foram encontrados <b>${count}</b> título(s)/lançamento(s) vinculados a este ciclo. Eles também serão excluídos.`:'<br><br>Este ciclo ainda não possui títulos materializados.'}${current?'<br><br><b>Atenção:</b> este é o ciclo VIGENTE. Se existir um ciclo futuro planejado, o próximo será assumido como vigente; caso contrário, o contrato ficará sem ciclo vigente até você criar outro.':''}`;
     const choice=await choiceModalStacked('Excluir ciclo',msg,[{value:'DELETE',label:count?'EXCLUIR CICLO E TÍTULOS':'EXCLUIR CICLO',class:'danger'},{value:'BACK',label:'Voltar'}]);if(choice!=='DELETE')return;
-    try{const ok=await cycleAtomic(async()=>{const db=database(),live=db.contracts.find(x=>x.id===contractId);if(!live)return false;const target=cv327Plans(live).find(x=>x.cycleId===cycleId)||(live.currentCycle?.cycleId===cycleId?live.currentCycle:null)||(live.cycleHistory||[]).find(x=>x.cycleId===cycleId);if(!target)return false;const linkedNow=cv328CycleLinkedEntries(live,cycleId);cv328DeleteCycleRows(linkedNow.rows);live.lastCycleNumberAllocated=Math.max(Number(live.lastCycleNumberAllocated||0),Number(target.cycleNumber||0));live.financialBatches=(live.financialBatches||[]).filter(b=>b.cycleId!==cycleId);for(const other of db.contracts||[])if(other!==live&&Array.isArray(other.financialBatches))other.financialBatches=other.financialBatches.filter(b=>b.cycleId!==cycleId);live.plannedCycles=cv327Plans(live).filter(x=>x.cycleId!==cycleId);live.cycleHistory=(live.cycleHistory||[]).filter(x=>x.cycleId!==cycleId);live.deferredCardTransferOrders=(live.deferredCardTransferOrders||[]).filter(o=>String(o.cycleId||'')!==String(cycleId));
+    try{const ok=await cycleAtomic(async()=>{const db=database(),live=db.contracts.find(x=>x.id===contractId);if(!live)return false;const target=cv327Plans(live).find(x=>x.cycleId===cycleId)||(live.currentCycle?.cycleId===cycleId?live.currentCycle:null)||(live.cycleHistory||[]).find(x=>x.cycleId===cycleId);if(!target)return false;const linkedNow=cv328CycleLinkedEntries(live,cycleId);if(!requireUnlinkedAdvance594(linkedNow.rows))return false;cv328DeleteCycleRows(linkedNow.rows);live.lastCycleNumberAllocated=Math.max(Number(live.lastCycleNumberAllocated||0),Number(target.cycleNumber||0));live.financialBatches=(live.financialBatches||[]).filter(b=>b.cycleId!==cycleId);for(const other of db.contracts||[])if(other!==live&&Array.isArray(other.financialBatches))other.financialBatches=other.financialBatches.filter(b=>b.cycleId!==cycleId);live.plannedCycles=cv327Plans(live).filter(x=>x.cycleId!==cycleId);live.cycleHistory=(live.cycleHistory||[]).filter(x=>x.cycleId!==cycleId);live.deferredCardTransferOrders=(live.deferredCardTransferOrders||[]).filter(o=>String(o.cycleId||'')!==String(cycleId));
       if(live.currentCycle?.cycleId===cycleId){const replacement=cv327Plans(live).filter(x=>x.confirmed!==false).sort((a,b)=>Number(a.cycleNumber)-Number(b.cycleNumber))[0]||null;if(replacement){live.plannedCycles=cv327Plans(live).filter(x=>x.cycleId!==replacement.cycleId);replacement.status='CURRENT';replacement.confirmed=true;replacement.promotedAt=nowISO();live.currentCycle=replacement;const rb=cv327CycleBatch(live,replacement.cycleId);if(rb){cv327MarkBatchAssignment(rb,'CURRENT_CYCLE');live.status='ATIVO';live.financialDraft=null;}else{live.status='GERADO';live.financialDraft=deepClone(replacement.financialDraft||null);}}else{live.currentCycle=null;live.financialDraft=null;if(live.status!=='DESATIVADO')live.status='GERADO';}}
       live.renewalPending=cv327HasPlanned(live);delete live.renewalNotice;const noCycles=cv332NormalizeContractWithoutCycles(live);cv2Audit(live,'CONTRACT_V2_CYCLE_DELETE',{cycleId,cycleNumber:target.cycleNumber,deletedEntryIds:linkedNow.rows.map(e=>e.id),deletedBatchIds:[...linkedNow.batchIds],allCyclesRemoved:noCycles});await persist(`Ciclo ${target.cycleNumber} excluído`);return true;},'Excluir ciclo e títulos');if(ok){renderContracts();openContractModal((database().contracts||[]).find(x=>x.id===contractId));toast(count?`Ciclo ${cycle.cycleNumber} e seus títulos vinculados foram excluídos.`:`Ciclo ${cycle.cycleNumber} excluído.`,'good');}}catch(e){toast(e.message,'bad');}
   }
@@ -41141,6 +41189,7 @@ return created;
   }
   function cv335FinancialEntryEditBlockReason(e,newDueDate=null){
     if(!e||e.deleted)return 'O título materializado não foi encontrado.';
+    if(advanceProtectedEntry594(e))return advanceOperationMessage594(e);
     if(!periodAllowsOperations(Number(e.year),Number(e.month)))return 'A competência atual deste título está fechada.';
     if(isClosed(e.status))return 'O título já está pago/recebido/encerrado e deve permanecer no histórico.';
     if(sameMonthCardTransferredSource(e)||sameMonthCardTransferTargetEntry(e)||e.transferredToCardEntryId||e.transferOperationId)return 'O título já possui transferência efetivada e deve permanecer no histórico.';
@@ -41339,6 +41388,7 @@ return created;
   }
   function cv331ProtectedEntryReason(e){
     if(!e)return null;
+    if(advanceProtectedEntry594(e))return advanceOperationMessage594(e);
     if(!periodAllowsOperations(Number(e.year),Number(e.month)))return periodOperationMessage(Number(e.year),Number(e.month),'excluir o título desta parcela');
     if(isClosed(e.status))return 'O título já está liquidado/encerrado e não pode ser excluído automaticamente por “Não gerar financeiro”.';
     if(sameMonthCardTransferredSource(e)||e.transferredToCardEntryId||e.transferOperationId)return 'O título já possui transferência efetivada e deve permanecer no histórico.';
@@ -41521,7 +41571,7 @@ return created;
     const c=(database().contracts||[]).find(x=>x.id===contractId);if(!c)return;const choice=await choiceModalStacked('Excluir contrato definitivamente',`O contrato <b>${esc(c.id)}</b> será removido de verdade do módulo Contratos.<br><br>Deseja excluir também os títulos financeiros vinculados?`,[{value:'DELETE_TITLES',label:'EXCLUIR CONTRATO E TÍTULOS',class:'danger'},{value:'KEEP_TITLES',label:'EXCLUIR CONTRATO E MANTER TÍTULOS',class:'warning'},{value:'BACK',label:'Voltar'}]);if(!choice||choice==='BACK')return;
     try{const ok=await cycleAtomic(async()=>{const db=database(),live=db.contracts.find(x=>x.id===contractId);if(!live)return false;const ids=new Set([live.id,...(live.linkedContractIds||[]),...(db.contracts||[]).filter(x=>x.parentContractId===live.id||live.contractLinkGroupId&&x.contractLinkGroupId===live.contractLinkGroupId&&x.contractLinkRole==='SHARING_COUNTERPART').map(x=>x.id)]),rows=(db.entries||[]).filter(e=>!e.deleted&&(ids.has(e.contractId)||ids.has(e.transferSourceContractId)));
       addAudit('CONTRACT',live.id,'DELETE_PERMANENT','exists',true,false,{deleteTitles:choice==='DELETE_TITLES',linkedContractIds:[...ids],titleIds:rows.map(e=>e.id)});
-      if(choice==='DELETE_TITLES'){deleteRowsPreservingAudit(rows,'CONTRACT_PERMANENT_DELETE');}else for(const e of rows){if(ids.has(e.contractId)){e.formerContractId=e.contractId;e.formerContractObject=live.object||null;e.contractId=null;}if(ids.has(e.transferSourceContractId)){e.formerTransferSourceContractId=e.transferSourceContractId;e.transferSourceContractId=null;}e.updatedAt=nowISO();addAudit('ENTRY',e.id,'CONTRACT_LINK_DETACH','contractId',e.formerContractId,null,{deletedContractId:live.id});}
+      if(choice==='DELETE_TITLES'){if(!requireUnlinkedAdvance594(rows))return false;deleteRowsPreservingAudit(rows,'CONTRACT_PERMANENT_DELETE');}else for(const e of rows){if(ids.has(e.contractId)){e.formerContractId=e.contractId;e.formerContractObject=live.object||null;e.contractId=null;}if(ids.has(e.transferSourceContractId)){e.formerTransferSourceContractId=e.transferSourceContractId;e.transferSourceContractId=null;}e.updatedAt=nowISO();addAudit('ENTRY',e.id,'CONTRACT_LINK_DETACH','contractId',e.formerContractId,null,{deletedContractId:live.id});}
       db.contracts=(db.contracts||[]).filter(x=>!ids.has(x.id));if(Array.isArray(db.entityLinks))db.entityLinks=db.entityLinks.filter(l=>!(ids.has(l.a?.id)&&l.a?.type==='CONTRACT'||ids.has(l.b?.id)&&l.b?.type==='CONTRACT'));
       for(const key of ['quotes','assets','acquisitions','maintenanceOrders','maintenancePlans','documents'])for(const row of db[key]||[]){if(ids.has(row.contractId)){row.formerContractId=row.contractId;row.contractId=null;}if(ids.has(row.linkedContractId)){row.formerLinkedContractId=row.linkedContractId;row.linkedContractId=null;}if(Array.isArray(row.contractIds))row.contractIds=row.contractIds.filter(id=>!ids.has(id));if(Array.isArray(row.linkedContractIds))row.linkedContractIds=row.linkedContractIds.filter(id=>!ids.has(id));}
       await persist('Contrato excluído definitivamente');return true;},'Excluir contrato definitivamente');if(ok){modalClose();renderContracts();toast(choice==='DELETE_TITLES'?'Contrato removido e títulos vinculados excluídos.':'Contrato removido; títulos preservados sem vínculo ativo.','good');}}catch(e){toast(e.message,'bad');}
@@ -42302,7 +42352,7 @@ openSameMonthCardTransferModal=function(entries=[]){if(blockProtectedCardBillOpe
 const v1387TransferSelectedBase=transferSelected;
 transferSelected=async function(){if(blockProtectedCardBillOperation(null,'ser transferida para o próximo mês'))return;return v1387TransferSelectedBase();};
 const v1387AdvanceSelectedBase=advanceSelected;
-advanceSelected=async function(){if(blockProtectedCardBillOperation(null,'ser usada em Adiantado'))return;return v1387AdvanceSelectedBase();};
+advanceSelected=async function(){if(blockProtectedCardBillOperation(null,'ser usada em Adiantamento'))return;return v1387AdvanceSelectedBase();};
 const v1387AggregateSelectedBase=aggregateSelected;
 aggregateSelected=async function(){if(blockProtectedCardBillOperation(null,'ser agregada'))return;return v1387AggregateSelectedBase();};
 const v1387OpenReparcelTitlesModalBase=openReparcelTitlesModal;
@@ -45358,7 +45408,28 @@ function consultInstall499(root,context){
  head.prepend(bar);
  consultQuoteActions503(root,context);
  if(!context.existing)return;
- const advanceBlock546=advanceContextBlock546(context);if(advanceBlock546){mode.textContent='CONSULTA · ADIANTAMENTO';mode.title=advanceBlock546;}
+ const advanceBlock546=advanceContextBlock546(context);if(advanceBlock546){
+  mode.textContent='CONSULTA · ADIANTAMENTO';mode.title=advanceBlock546;
+  const entryId=context.key.slice('openEntryModal:'.length),entry=entryById(entryId);
+  if(canDeferAdvance595(entry)&&!deferredStatus530(entry)){
+   const defer=document.createElement('button');defer.type='button';defer.className='btn';defer.textContent='Adiar p/ mês';
+   defer.onclick=async()=>{
+    if(defer.disabled)return;
+    defer.disabled=true;
+    try{
+     const result=await cycleAtomic(async()=>{
+      const live=entryById(entryId);
+      if(!canDeferAdvance595(live)||deferredStatus530(live))return false;
+      markEntryDeferred595(live,'ADVANCE_POSTPONE_STATUS');
+      await persist('Título de adiantamento adiado para o próximo mês');
+      return true;
+     },'Título de adiantamento adiado para o próximo mês');
+     if(result){modalClose();render();toast('Título marcado como ADIADO P/ MÊS. Saldo e vínculo preservados.','good');}
+    }finally{defer.disabled=false;}
+   };
+   bar.append(defer);
+  }
+ }
  if(!advanceBlock546&&(consultEditing507(context.key)||consultEditing507(context.owner507))){consultGrant507(context,root);delete root.dataset.consultLocked499;mode.textContent='EM EDIÇÃO';return;}
  const edit=document.createElement('button');edit.type='button';edit.className='btn consult-edit499';edit.setAttribute('aria-label','Editar registro');edit.title='Editar registro';edit.textContent='✎ Editar';bar.append(edit);
  let locked=true;const states=new Map();
@@ -46744,12 +46815,35 @@ openEntryModal=FinancialEntryApplication553.open;
  },true);
 }
 
+function canDeferAdvance595(entry){
+  return advanceProtectedEntry594(entry)&&['PAYABLE','RECEIVABLE'].includes(entry.type)&&
+    !isClosed(entry.status)&&Math.abs(effectiveBalance(entry))>.004&&periodAllowsOperations(entry.year,entry.month);
+}
+function markEntryDeferred595(entry,operation){
+  const old=deepClone(entry);
+  if(['ADIANTADO','ADIANTAMENTO'].includes(norm(entry.status)))entry.deferredAdvanceSource595=true;
+  entry.status='ADIADO P/ MÊS';
+  entry.updatedAt=nowISO();
+  auditDiff('ENTRY',entry.id,old,entry,operation);
+  createTransaction(entry,operation,true);
+}
+function advanceProtectedEntry594(e){
+  if(!e||e.deleted)return false;
+  if(e.advanceGroupId||e.advanceSourceEntryId||e.advanceOriginGroupId||e.advanceOriginLedgerEntryId||e.advanceMatchGroupId||e.advanceAllocations?.length||e.deferredAdvanceSource595||e.deferredLinkedAdvanceOrigin595)return true;
+  if(!['PAYABLE','RECEIVABLE'].includes(e.type)&&!e.advanceFutureVirtual)return false;
+  return ['ADIANTADO','ADIANTAMENTO'].includes(norm(e.status))||advanceTitleLinked522(e);
+}
+function advanceOperationMessage594(entry){
+  return `Operação bloqueada: "${entry.description||entry.id||'Título'}" está vinculado a um adiantamento. A baixa do valor vinculado é feita pelo fluxo de transferência do adiantamento.`;
+}
+function requireUnlinkedAdvance594(entries){
+  const linked=(entries||[]).find(advanceProtectedEntry594);
+  if(!linked)return true;
+  toast(advanceOperationMessage594(linked),'bad');
+  return false;
+}
 function advanceEditBlock546(e){
- if(!e||e.deleted)return '';
- const role=String(e.advanceRole||'');
- if(e.advanceGroupId&&['MOVIMENTO','CONTRAPARTIDA','CONTRAPARTIDA_COMPOSTA'].includes(role))return 'Não é permitido editar este título, pois ele foi gerado por um adiantamento. Utilize as operações próprias do adiantamento para preservar seus vínculos.';
- if(e.advanceOriginGroupId||e.advanceOriginLedgerEntryId&&e.advanceGroupId||advanceTitleLinked522(e))return 'Não é permitido editar este título, pois está vinculado a um adiantamento. Utilize as operações próprias do adiantamento para preservar seus vínculos.';
- return '';
+  return advanceProtectedEntry594(e)?advanceOperationMessage594(e):'';
 }
 function advanceContextBlock546(context){
  const prefix='openEntryModal:';
@@ -46762,7 +46856,7 @@ function advanceColumnHeader546(period){
 
 function advanceLinkedBadge547(e){
  if(!e||!advanceTitleLinked522(e))return '';
- return `<button type="button" class="entry-meta-indicator total-value advance-linked-badge570" data-advance-date547="${esc(e.id)}" title="Consultar a data do vínculo de adiantamento" style="cursor:pointer;margin-left:5px">🔗 VINCULADO ADIANTADO</button>`;
+ return `<button type="button" class="entry-meta-indicator total-value advance-linked-badge570" data-advance-date547="${esc(e.id)}" title="Consultar a data do vínculo de adiantamento" style="cursor:pointer;margin-left:5px">🔗 VINCULADO A ADIANTAMENTO</button>`;
 }
 function advanceLinkedDates547(e){
  const links=advanceNewestAllocationEntries().filter(({entry,allocation:a})=>!isCancelled(entry.status)&&advanceAllocationMatchesEntry(a,e));
