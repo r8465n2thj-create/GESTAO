@@ -10,7 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>Gestão Financeira v1.595 — Arquitetura modular integrada</title>
+  <title>Gestão Financeira v1.597 — Arquitetura modular integrada</title>
   <!-- v1.414 — CONTINGÊNCIA MULTIMÓDULOS E SELOS DE RESERVAS. Base v1.413 — CORREÇÃO PONTUAL REALOCAÇÃO: a interface didática v1.412 passa a chamar o validador soberano do motor v1.410 por uma API global explícita. Corrige o botão CONFIRMAR REALOCAÇÃO que gerava ReferenceError por tentar acessar baValidateSources fora do escopo léxico do motor. Nenhum cálculo, regra de grupos, capacidade de doação, sinais, Contingência, Provisão ou motor financeiro foi alterado. -->
 <!-- v1.412 — REALOCAÇÃO POR GRUPOS / CONTROLE MANUAL: preserva integralmente o motor único v1.410 e a etapa didática v1.411, refinando exclusivamente a tela de origem da realocação. Cada grupo elegível exibe suas Categorias em lista vertical, Saldo disponível e campo editável RETIRAR; a sugestão inicial pode ser reaplicada ou limpa e o usuário decide a distribuição entre as Categorias dentro dos limites e da hierarquia soberana. Exibe subtotal escolhido por grupo e resumo NECESSÁRIO / SELECIONADO / FALTA REALOCAR em tempo real. Não cria rolagem horizontal; apenas rolagem vertical quando necessária. NÃO ALOCADO continua sendo consumido primeiro por regra do motor. Nenhum cálculo, sinal, título, baixa, Provisão, Reserva, Contingência ou conservação orçamentária é alterado. -->
   <!-- v1.411 — REALOCAÇÃO DIDÁTICA: mantém integralmente o motor único v1.410 e substitui apenas a interface de ajuste/realocação por fluxo em duas etapas: 1) Categoria + novo ORÇADO com TETO/ORÇADO/OCUPADO/SALDO LIVRE; 2) origem do aumento com NÃO ALOCADO automático, doadores elegíveis, Saldo disponível, valor a retirar e resumo necessário/escolhido/falta. A Contingência reutiliza a mesma interface. Nenhum cálculo, sinal, título, baixa, Provisão ou regra de conservação orçamentária é substituído. -->
@@ -5810,7 +5810,7 @@ button.brand-mark{border:0;color:inherit;cursor:pointer;flex-shrink:0}button.bra
       <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" type="button" title="Recolher menu lateral" aria-label="Recolher menu lateral">‹</button>
       <div class="brand">
         <button type="button" class="brand-mark" id="appLauncherBtn" title="Abrir aplicativos" aria-label="Abrir aplicativos">GF</button>
-        <div><strong>Gestão Financeira</strong><span>Excel → Web • v1.595</span></div>
+        <div><strong>Gestão Financeira</strong><span>Excel → Web • v1.597</span></div>
       </div>
       <nav id="nav" class="nav"></nav>
       <div class="sidebar-footer">
@@ -29143,7 +29143,7 @@ function createFullBackupPackage(){
   return {
     authentication,
     backupFormat:FULL_BACKUP_FORMAT,backupVersion:FULL_BACKUP_VERSION,createdAt:nowISO(),
-    app:state.app||'Sistema Financeiro',appVersion:'v1.595',sourceVersion:state.version||null,
+    app:state.app||'Sistema Financeiro',appVersion:'v1.597',sourceVersion:state.version||null,
     ui:{selectedYear:Number(State.year),selectedMonth:Number(State.month),theme:backupTheme()},
     inventory:backupInventory(state.database),integrity:backupIntegrityManifest(state),state
   };
@@ -40132,7 +40132,7 @@ const cv325OpenContractV324=openContractV2Modal;
 openContractV2Modal=function(record=null,draft=null){cv325OpenContractV324(record,draft);cv325EnhanceContractModal(record,draft);};
 
 const cv325BackupV324=createFullBackupPackage;
-createFullBackupPackage=function(){const pkg=cv325BackupV324();pkg.appVersion='v1.595';return pkg;};
+createFullBackupPackage=function(){const pkg=cv325BackupV324();pkg.appVersion='v1.597';return pkg;};
 
 // v1.326 — Projeção contratual: a competência aberta é um horizonte,
 // nunca a origem das datas ou uma recorrência financeira independente.
@@ -43108,21 +43108,27 @@ window.addEventListener('beforeunload',()=>{if(State.db)try{if(AUTHENTICATED_APP
   }
 
   function baGroup(category){return fmGroupForCategory(category);}
-  window.budgetAllocationDonorsV1410=function(year,month,targetId){
+  window.budgetAllocationDonorsV1410=function(year,month,targetId,protection=null){
     const target=findCategory(targetId),targetGroup=baGroup(target);if(!target||baOutros(target)||!['PRIMARY','SECONDARY','INVEST'].includes(targetGroup))return [];
-    return baEligibleCategories().filter(c=>String(c.id)!==String(targetId)).map(c=>{const state=budgetAllocationCategoryStateV1410(c.id,year,month),group=baGroup(c),allowedGroup=targetGroup==='INVEST'?['PRIMARY','SECONDARY','INVEST'].includes(group):['PRIMARY','SECONDARY'].includes(group);return {category:c,group,targetGroup,sameGroup:group===targetGroup,state,budget:budgetRecordAt(year,month,c.id,null),available:state.donatable,limit:state.donatable,allowedGroup};}).filter(x=>x.allowedGroup&&x.limit>BA410_EPS).sort((a,b)=>(a.sameGroup===b.sameGroup?0:(a.sameGroup?-1:1))||b.limit-a.limit||String(a.category.name).localeCompare(String(b.category.name),'pt-BR'));
+    return baEligibleCategories().filter(c=>String(c.id)!==String(targetId)).map(c=>{const state=budgetAllocationCategoryStateV1410(c.id,year,month),group=baGroup(c),allowedGroup=targetGroup==='INVEST'?['PRIMARY','SECONDARY','INVEST'].includes(group):['PRIMARY','SECONDARY'].includes(group);const rule=protection?.[c.id];
+      let limit=state.donatable;
+      if(rule){
+        limit=baRound(Math.max(0,Math.min(limit,Number(state.info.amount||0)-rule.floor)));
+        if(rule.expense!=null)limit=baRound(Math.max(0,Math.min(limit,state.free-rule.expense)));
+      }
+      return {category:c,group,targetGroup,sameGroup:group===targetGroup,state,budget:budgetRecordAt(year,month,c.id,null),available:limit,limit,allowedGroup};}).filter(x=>x.allowedGroup&&x.limit>BA410_EPS).sort((a,b)=>(a.sameGroup===b.sameGroup?0:(a.sameGroup?-1:1))||b.limit-a.limit||String(a.category.name).localeCompare(String(b.category.name),'pt-BR'));
   };
 
-  function baSourcePlan(year,month,targetId,required){
-    required=baRound(Math.max(0,Number(required)||0));const src=budgetAllocationSourceSnapshotV1410(year,month),target=findCategory(targetId),targetGroup=baGroup(target),donors=budgetAllocationDonorsV1410(year,month,targetId),own=donors.filter(x=>x.sameGroup),fallback=donors.filter(x=>!x.sameGroup),nonAllocatedMax=baRound(Math.max(0,src.nonAllocated));
+  function baSourcePlan(year,month,targetId,required,protection=null){
+    required=baRound(Math.max(0,Number(required)||0));const src=budgetAllocationSourceSnapshotV1410(year,month),target=findCategory(targetId),targetGroup=baGroup(target),donors=budgetAllocationDonorsV1410(year,month,targetId,protection),own=donors.filter(x=>x.sameGroup),fallback=donors.filter(x=>!x.sameGroup),nonAllocatedMax=baRound(Math.max(0,src.nonAllocated));
     let remaining=required;const suggested={nonAllocated:baRound(Math.min(nonAllocatedMax,remaining)),allocations:[]};remaining=baRound(remaining-suggested.nonAllocated);
     const take=(list)=>{for(const d of list){if(remaining<=BA410_EPS)break;const amount=baRound(Math.min(d.limit,remaining));if(amount>BA410_EPS){suggested.allocations.push({donor:d,amount});remaining=baRound(remaining-amount);}}};
     take(own);if(remaining>BA410_EPS)take(fallback);
     return {required,src,target,targetGroup,donors,own,fallback,ownCapacity:baRound(sum(own,x=>x.limit)),fallbackCapacity:baRound(sum(fallback,x=>x.limit)),nonAllocatedMax,suggested,remaining,resolved:remaining<=BA410_EPS};
   }
 
-  function baValidateSources(year,month,targetId,required,nonAllocatedUsed,allocations){
-    const plan=baSourcePlan(year,month,targetId,required),non=baRound(Math.max(0,Number(nonAllocatedUsed)||0)),rows=[];let total=non;
+  function baValidateSources(year,month,targetId,required,nonAllocatedUsed,allocations,protection=null){
+    const plan=baSourcePlan(year,month,targetId,required,protection),non=baRound(Math.max(0,Number(nonAllocatedUsed)||0)),rows=[];let total=non;
     if(non-plan.nonAllocatedMax>BA410_EPS)return {ok:false,message:`O máximo disponível em NÃO ALOCADO é ${fmtMoney(plan.nonAllocatedMax)}.`};
     const fresh=new Map(plan.donors.map(d=>[String(d.category.id),d]));
     for(const a of allocations||[]){const id=String(a?.donor?.category?.id||a?.categoryId||''),d=fresh.get(id),amount=baRound(Math.max(0,Number(a?.amount)||0));if(!(amount>BA410_EPS))continue;if(!d)return {ok:false,message:'Uma Categoria informada não é doadora elegível.'};if(amount-d.limit>BA410_EPS)return {ok:false,message:`O máximo doável por ${d.category.name} é ${fmtMoney(d.limit)}.`};rows.push({donor:d,amount});total=baRound(total+amount);}
@@ -43136,9 +43142,9 @@ window.addEventListener('beforeunload',()=>{if(State.db)try{if(AUTHENTICATED_APP
   // v1.413 — expõe o MESMO validador soberano para as camadas de interface posteriores.
   window.budgetAllocationValidateSourcesV1410=baValidateSources;
 
-  window.budgetAllocationCommitIncreaseV1410=async function({year=State.year,month=State.month,targetId,amount,nonAllocatedUsed=0,allocations=[],context='MANUAL_REALLOCATION',loadId=null,persistLabel=null}={}){
+  window.budgetAllocationCommitIncreaseV1410=async function({year=State.year,month=State.month,targetId,amount,nonAllocatedUsed=0,allocations=[],context='MANUAL_REALLOCATION',loadId=null,persistLabel=null,protection=null}={}){
     year=Number(year);month=Number(month);amount=baRound(Math.max(0,Number(amount)||0));const target=findCategory(targetId);if(!target||isIncomeCategory(target)||baOutros(target)||!(amount>BA410_EPS))return {ok:false,message:'Destino orçamentário inválido.'};
-    const valid=baValidateSources(year,month,targetId,amount,nonAllocatedUsed,allocations);if(!valid.ok)return valid;
+    const valid=baValidateSources(year,month,targetId,amount,nonAllocatedUsed,allocations,protection);if(!valid.ok)return valid;
     const beforeSource=budgetAllocationSourceSnapshotV1410(year,month),targetBudget=baEnsureDirectRecord(year,month,targetId),oldTarget=deepClone(targetBudget),donorSnapshots=[];
     budgetEnsurePlannedBaseline(targetBudget);
     for(const a of valid.allocations){const b=baEnsureDirectRecord(year,month,a.donor.category.id);budgetEnsurePlannedBaseline(b);donorSnapshots.push({a,b,old:deepClone(b)});}
@@ -43351,10 +43357,10 @@ window.addEventListener('beforeunload',()=>{if(State.db)try{if(AUTHENTICATED_APP
     return ['PRIMARY','SECONDARY','INVEST'].includes(fmGroupForCategory(c));
   }
   function categories411(){return (database().categories||[]).filter(targetEligible411).sort(reportCategorySort);}
-  function sourcePlan411(year,month,targetId,required){
+  function sourcePlan411(year,month,targetId,required,protection=null){
     required=round411(Math.max(0,Number(required)||0));
     const src=budgetAllocationSourceSnapshotV1410(year,month),target=findCategory(targetId),targetGroup=fmGroupForCategory(target);
-    const donors=budgetAllocationDonorsV1410(year,month,targetId),own=donors.filter(x=>x.sameGroup),fallback=donors.filter(x=>!x.sameGroup);
+    const donors=budgetAllocationDonorsV1410(year,month,targetId,protection),own=donors.filter(x=>x.sameGroup),fallback=donors.filter(x=>!x.sameGroup);
     const nonAllocatedMax=round411(Math.max(0,src.nonAllocated));let remaining=required;
     const nonAllocatedUsed=round411(Math.min(nonAllocatedMax,remaining));remaining=round411(remaining-nonAllocatedUsed);
     const suggested=[];
@@ -43364,7 +43370,15 @@ window.addEventListener('beforeunload',()=>{if(State.db)try{if(AUTHENTICATED_APP
   }
 
   async function sourceModal411(targetId,amount,{year=State.year,month=State.month,title='De onde vai sair o orçamento?',context='MANUAL_REALLOCATION_V1410',loadId=null,requirePassword=true,showPeek=true,editContext557=null,overrunCheck559=null}={}){
-    const plan=withBudgetEditPreview557(editContext557,()=>sourcePlan411(year,month,targetId,amount));
+    // Protect the operation's net requirement after reservation coverage in this competence.
+    const protection=overrunCheck559?Object.fromEntries((overrunCheck559.items||[]).map(item=>{
+      const expense=Math.max(0,Number(item.additionalExpense??item.expense)||0);
+      const floor=round411(Math.max(0,Math.min(item.budget,item.realized+item.reserved+expense)));
+      return [item.categoryId,{expense,floor}];
+    })):null;
+    // On edit commit the modified titles already consume their budget. Keep the floor only.
+    const commitProtection=editContext557&&protection?Object.fromEntries(Object.entries(protection).map(([id,r])=>[id,{floor:r.floor}])):protection;
+    const plan=withBudgetEditPreview557(editContext557,()=>sourcePlan411(year,month,targetId,amount,protection));
     if(!plan.resolved&&overrunCheck559){
       const item=overrunCheck559.failures.find(row=>String(row.categoryId)===String(targetId));
       if(!item)return {ok:false,cancelled:true};
@@ -43380,9 +43394,9 @@ window.addEventListener('beforeunload',()=>{if(State.db)try{if(AUTHENTICATED_APP
       if(choice!=='CONFIRM_OVERRUN')return {ok:false,cancelled:true};
       if(covered>EPS411){
         const command={year,month,targetId,amount:covered,nonAllocatedUsed:plan.nonAllocatedUsed,
-          allocations:plan.suggested.map(row=>({categoryId:row.donor.category.id,amount:row.amount})),context,loadId};
+          allocations:plan.suggested.map(row=>({categoryId:row.donor.category.id,amount:row.amount})),context,loadId,protection:commitProtection};
         if(editContext557){
-          const valid=withBudgetEditPreview557(editContext557,()=>window.budgetAllocationValidateSourcesV1410(year,month,targetId,covered,plan.nonAllocatedUsed,command.allocations));
+          const valid=withBudgetEditPreview557(editContext557,()=>window.budgetAllocationValidateSourcesV1410(year,month,targetId,covered,plan.nonAllocatedUsed,command.allocations,protection));
           if(!valid.ok){toast(valid.message,'bad');return {ok:false};}
           editContext557.reallocations.push(command);
         }else{
@@ -43411,7 +43425,7 @@ window.addEventListener('beforeunload',()=>{if(State.db)try{if(AUTHENTICATED_APP
         return `<section class="ba411-section" data-ba411-section="${esc(sectionKey)}"><div class="ba411-section-head"><div><b>${esc(titleText)}</b><small style="display:block;margin-top:2px">${esc(subtitle)}</small></div><div class="ba411-section-meta"><div><small>Disponível no grupo</small><b>${esc(fmtMoney(capacity))}</b></div><div class="ba411-section-picked"><small>Selecionado no grupo</small><b data-ba411-group-picked="${esc(sectionKey)}">R$ 0,00</b></div></div></div>${rows.map(d=>`<div class="ba411-donor-row"><div class="ba411-donor-name"><b>${esc(d.category.name)}</b><small>${esc(contingencyGroupLabel(d.group))}</small></div><div class="ba411-available"><small>Saldo disponível</small><b>${esc(fmtMoney(d.limit))}</b></div><div class="ba411-take"><label>Retirar desta Categoria</label><input data-ba411-donor="${esc(d.category.id)}" data-ba411-section-input="${esc(sectionKey)}" inputmode="decimal" value="${esc(formatMoneyInput(suggested.get(String(d.category.id))||0))}" aria-label="Retirar de ${esc(d.category.name)}"></div></div>`).join('')}</section>`;
       };
       const peek=showPeek?`<button type="button" class="btn small" data-ba411-peek>👁 Ver Gestão Financeira</button>`:'';
-      layer.innerHTML=`<div class="modal ba411-source-modal"><div class="modal-head"><div><h2>${esc(title)}</h2><div class="muted" style="font-size:10px;margin-top:3px">${esc(MONTHS[Number(month)-1])} de ${Number(year)}</div></div><button class="icon-btn" data-ba411-x>×</button></div><div class="modal-body"><div class="ba411-step"><span>2</span> Escolha de onde retirar</div><div class="ba411-source-intro"><div>${editContext557?'<p>Prévia da edição: o valor do título original foi liberado para escolher a origem. A realocação será gravada junto com a alteração.</p>':''}<h3>Falta realocar ${esc(fmtMoney(plan.required))} para ${esc(plan.target.name)}</h3><p>Os campos já podem vir com uma sugestão, mas você pode alterar os valores e decidir de quais Categorias retirar. O sistema só impede ultrapassar o Saldo disponível e quebrar a prioridade dos grupos. INVESTIMENTO pode receber de PRIMÁRIO e SECUNDÁRIO; a saída de INVESTIMENTO para esses grupos é bloqueada.</p></div>${peek}</div>${plan.nonAllocatedUsed>EPS411?`<div class="ba411-fixed-source"><div><small>Origem usada antes das Categorias</small><b>NÃO ALOCADO</b><small style="margin-top:3px">Regra do motor: usa primeiro o valor que ainda não foi distribuído.</small></div><b>− ${esc(fmtMoney(plan.nonAllocatedUsed))}</b></div>`:''}${donorSection(visibleOwn,`1º • ${contingencyGroupLabel(plan.targetGroup)}`,'Escolha livremente quanto retirar de cada Categoria deste grupo, dentro do Saldo disponível.','own')}${donorSection(visibleFallback,'2º • GRUPO DE APOIO','Disponível somente porque o próprio grupo não consegue cobrir tudo.','fallback')}<div class="ba411-actions-row"><button type="button" class="btn small" data-ba411-suggest>Aplicar sugestão</button><button type="button" class="btn small" data-ba411-clear>Limpar valores</button></div><div class="ba411-live-total"><div class="ba411-total-grid"><div><small>Necessário realocar</small><b>${esc(fmtMoney(plan.required))}</b></div><div><small>Selecionado</small><b data-ba411-chosen>—</b></div><div><small>Falta realocar / excesso</small><b data-ba411-diff>—</b></div></div><div class="ba411-total-status" data-ba411-status></div><div class="ba411-inline-error" data-ba411-error></div></div></div><div class="modal-actions"><button class="btn" data-ba411-cancel>Cancelar</button><button class="btn primary" data-ba411-confirm>Confirmar realocação</button></div></div>`;
+      layer.innerHTML=`<div class="modal ba411-source-modal"><div class="modal-head"><div><h2>${esc(title)}</h2><div class="muted" style="font-size:10px;margin-top:3px">${esc(MONTHS[Number(month)-1])} de ${Number(year)}</div></div><button class="icon-btn" data-ba411-x>×</button></div><div class="modal-body"><div class="ba411-step"><span>2</span> Escolha de onde retirar</div><div class="ba411-source-intro"><div>${editContext557?'<p>Prévia da edição: o valor do título original foi liberado para escolher a origem. A realocação será gravada junto com a alteração.</p>':''}<h3>Falta realocar ${esc(fmtMoney(plan.required))} para ${esc(plan.target.name)}</h3><p>${protection?'O saldo disponível de cada categoria já desconta a parte deste lançamento que ela precisa cobrir. ':''}Os campos já podem vir com uma sugestão, mas você pode alterar os valores e decidir de quais Categorias retirar. O sistema só impede ultrapassar o Saldo disponível e quebrar a prioridade dos grupos. INVESTIMENTO pode receber de PRIMÁRIO e SECUNDÁRIO; a saída de INVESTIMENTO para esses grupos é bloqueada.</p></div>${peek}</div>${plan.nonAllocatedUsed>EPS411?`<div class="ba411-fixed-source"><div><small>Origem usada antes das Categorias</small><b>NÃO ALOCADO</b><small style="margin-top:3px">Regra do motor: usa primeiro o valor que ainda não foi distribuído.</small></div><b>− ${esc(fmtMoney(plan.nonAllocatedUsed))}</b></div>`:''}${donorSection(visibleOwn,`1º • ${contingencyGroupLabel(plan.targetGroup)}`,'Escolha livremente quanto retirar de cada Categoria deste grupo, dentro do Saldo disponível.','own')}${donorSection(visibleFallback,'2º • GRUPO DE APOIO','Disponível somente porque o próprio grupo não consegue cobrir tudo.','fallback')}<div class="ba411-actions-row"><button type="button" class="btn small" data-ba411-suggest>Aplicar sugestão</button><button type="button" class="btn small" data-ba411-clear>Limpar valores</button></div><div class="ba411-live-total"><div class="ba411-total-grid"><div><small>Necessário realocar</small><b>${esc(fmtMoney(plan.required))}</b></div><div><small>Selecionado</small><b data-ba411-chosen>—</b></div><div><small>Falta realocar / excesso</small><b data-ba411-diff>—</b></div></div><div class="ba411-total-status" data-ba411-status></div><div class="ba411-inline-error" data-ba411-error></div></div></div><div class="modal-actions"><button class="btn" data-ba411-cancel>Cancelar</button><button class="btn primary" data-ba411-confirm>Confirmar realocação</button></div></div>`;
       document.body.appendChild(layer);const root=layer.querySelector('.modal');
       const inputs=[...root.querySelectorAll('[data-ba411-donor]')],chosenEl=root.querySelector('[data-ba411-chosen]'),diffEl=root.querySelector('[data-ba411-diff]'),statusEl=root.querySelector('[data-ba411-status]'),errorEl=root.querySelector('[data-ba411-error]'),confirm=root.querySelector('[data-ba411-confirm]');
       const finish=v=>{layer.remove();resolve(v);};
@@ -43437,16 +43451,16 @@ window.addEventListener('beforeunload',()=>{if(State.db)try{if(AUTHENTICATED_APP
       refresh();
       confirm.onclick=async()=>{
         const st=refresh();if(!st.exact)return;
-        const valid=withBudgetEditPreview557(editContext557,()=>window.budgetAllocationValidateSourcesV1410(year,month,targetId,plan.required,plan.nonAllocatedUsed,st.alloc));
+        const valid=withBudgetEditPreview557(editContext557,()=>window.budgetAllocationValidateSourcesV1410(year,month,targetId,plan.required,plan.nonAllocatedUsed,st.alloc,protection));
         if(!valid.ok){errorEl.textContent=valid.message||'Revise a distribuição entre as Categorias.';errorEl.style.display='block';return;}
         confirm.disabled=true;confirm.textContent='Confirmando...';
         if(requirePassword&&!await contingencyRequireApprovalPassword('confirmar esta realocação orçamentária')){confirm.disabled=false;confirm.textContent='Confirmar realocação';return;}
         if(editContext557){
           editContext557.reallocations.push({year,month,targetId,amount:plan.required,nonAllocatedUsed:plan.nonAllocatedUsed,
-            allocations:st.alloc.map(row=>({categoryId:row.donor.category.id,amount:row.amount})),context,loadId});
+            allocations:st.alloc.map(row=>({categoryId:row.donor.category.id,amount:row.amount})),context,loadId,protection:commitProtection});
           finish({ok:true,staged:true});return;
         }
-        const r=await budgetAllocationCommitIncreaseV1410({year,month,targetId,amount:plan.required,nonAllocatedUsed:plan.nonAllocatedUsed,allocations:st.alloc,context,loadId});
+        const r=await budgetAllocationCommitIncreaseV1410({year,month,targetId,amount:plan.required,nonAllocatedUsed:plan.nonAllocatedUsed,allocations:st.alloc,context,loadId,protection:commitProtection});
         if(!r.ok){errorEl.textContent=r.message||'Não foi possível concluir a realocação.';errorEl.style.display='block';confirm.disabled=false;confirm.textContent='Confirmar realocação';return;}
         finish(r);
       };
@@ -43472,7 +43486,7 @@ window.addEventListener('beforeunload',()=>{if(State.db)try{if(AUTHENTICATED_APP
   // A Contingência reutiliza exatamente a mesma ETAPA 2 didática.
   window.contingencyManualBudgetTransfer=contingencyManualBudgetTransfer=async function(check,loadId=null){
     let current=check;
-    for(let round=0;round<12&&current.blocked;round++){
+    while(current.blocked){
       let failure=current.failures[0];
       if(current.failures.length>1){const choice=await choiceModalStacked('Qual Categoria precisa ser resolvida?',contingencyCheckSummaryHTML(current,{title:'Há mais de uma Categoria sem saldo'}),current.failures.map((x,i)=>({value:String(i),label:`${x.categoryName} • falta ${fmtMoney(x.balanceDeficit)}`})).concat([{value:'CANCEL',label:'Manter em Contingência'}]));if(choice==='CANCEL'||choice==null)return {ok:false,check:current};failure=current.failures[Number(choice)]||failure;}
       const target=findCategory(failure.categoryId);if(!target||!targetEligible411(target)){toast('Esta Categoria não participa da realocação orçamentária.','bad');return {ok:false,check:current};}
