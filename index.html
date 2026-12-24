@@ -10,7 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>Gestão Financeira v1.603 — Arquitetura modular integrada</title>
+  <title>Gestão Financeira v1.604 — Arquitetura modular integrada</title>
   <!-- v1.414 — CONTINGÊNCIA MULTIMÓDULOS E SELOS DE RESERVAS. Base v1.413 — CORREÇÃO PONTUAL REALOCAÇÃO: a interface didática v1.412 passa a chamar o validador soberano do motor v1.410 por uma API global explícita. Corrige o botão CONFIRMAR REALOCAÇÃO que gerava ReferenceError por tentar acessar baValidateSources fora do escopo léxico do motor. Nenhum cálculo, regra de grupos, capacidade de doação, sinais, Contingência, Provisão ou motor financeiro foi alterado. -->
 <!-- v1.412 — REALOCAÇÃO POR GRUPOS / CONTROLE MANUAL: preserva integralmente o motor único v1.410 e a etapa didática v1.411, refinando exclusivamente a tela de origem da realocação. Cada grupo elegível exibe suas Categorias em lista vertical, Saldo disponível e campo editável RETIRAR; a sugestão inicial pode ser reaplicada ou limpa e o usuário decide a distribuição entre as Categorias dentro dos limites e da hierarquia soberana. Exibe subtotal escolhido por grupo e resumo NECESSÁRIO / SELECIONADO / FALTA REALOCAR em tempo real. Não cria rolagem horizontal; apenas rolagem vertical quando necessária. NÃO ALOCADO continua sendo consumido primeiro por regra do motor. Nenhum cálculo, sinal, título, baixa, Provisão, Reserva, Contingência ou conservação orçamentária é alterado. -->
   <!-- v1.411 — REALOCAÇÃO DIDÁTICA: mantém integralmente o motor único v1.410 e substitui apenas a interface de ajuste/realocação por fluxo em duas etapas: 1) Categoria + novo ORÇADO com TETO/ORÇADO/OCUPADO/SALDO LIVRE; 2) origem do aumento com NÃO ALOCADO automático, doadores elegíveis, Saldo disponível, valor a retirar e resumo necessário/escolhido/falta. A Contingência reutiliza a mesma interface. Nenhum cálculo, sinal, título, baixa, Provisão ou regra de conservação orçamentária é substituído. -->
@@ -5813,7 +5813,7 @@ button.brand-mark{border:0;color:inherit;cursor:pointer;flex-shrink:0}button.bra
       <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" type="button" title="Recolher menu lateral" aria-label="Recolher menu lateral">‹</button>
       <div class="brand">
         <button type="button" class="brand-mark" id="appLauncherBtn" title="Abrir aplicativos" aria-label="Abrir aplicativos">GF</button>
-        <div><strong>Gestão Financeira</strong><span>Excel → Web • v1.603</span></div>
+        <div><strong>Gestão Financeira</strong><span>Excel → Web • v1.604</span></div>
       </div>
       <nav id="nav" class="nav"></nav>
       <div class="sidebar-footer">
@@ -11538,13 +11538,24 @@ function entryLoadCompetenceLabel(load){
   const year=Number(pc?.year||e.year),month=Number(pc?.month||e.month);
   return Number.isFinite(year)&&Number.isFinite(month)&&month>=1&&month<=12?`${MONTHS[month-1]} de ${year}`:'Competência não informada';
 }
-function entryLoadAmountLabel(load){
-  const e=entryLoadData(load),rawText=String(load?.payload?.form?.fAmount??'').trim();
-  const raw=rawText?parseMoneyInput(rawText):Number(e.amount);
-  if(!Number.isFinite(raw)||(!rawText&&e.amount==null))return '—';
-  const direction=financialDirection({type:e.type,isReversal:!!e.isReversal});
-  return fmtSignedMoney(direction?direction*Math.abs(raw):raw);
+// Uma linha de Contingência representa a operação inteira, não só o Produto 1.
+function entryLoadAmountInfo604(load){
+ const e=entryLoadData(load),payload=load?.payload||{},form=payload.form||{},rateio=payload.rateio||{};
+ const money=value=>value===null||value===undefined||String(value).trim()===''?NaN:typeof value==='number'?value:parseMoneyInput(String(value));
+ const direction=financialDirection({type:e.type,isReversal:!!e.isReversal});
+ const signed=value=>Number.isFinite(value)?roundMoney2(direction?direction*Math.abs(value):value):null;
+ const multi=!payload.editEntry419&&(rateio.enabled===true||form.fRateioEnabled===true);
+ if(multi){
+  const totals=[payload.parcelThisValueActive?payload.parcelThisValueRateioTotalSigned:null,form.fRateioTotal,rateio.total,e.rateioTotal];
+  for(const raw of totals){const total=money(raw);if(Number.isFinite(total)&&Math.abs(total)>=.005)return {value:signed(total),operation:true,products:1+(Array.isArray(rateio.rows)?rateio.rows.length:0)};}
+ }
+ const raw=String(form.fAmount??'').trim();
+ return {value:signed(raw?money(raw):money(e.amount)),operation:false,products:1};
 }
+function entryLoadAmountLabel(load){const info=entryLoadAmountInfo604(load);return info.value===null?'—':fmtSignedMoney(info.value);}
+function entryLoadAmountCaption604(load){const info=entryLoadAmountInfo604(load);return info.operation?`<div class="muted" style="font-size:10px;margin-top:3px;white-space:nowrap">Total da operação${info.products>1?` • ${info.products} produtos`:''}</div>`:'';}
+function entryLoadIndicators604(load){const entry=entryLoadData(load),info=entryLoadAmountInfo604(load);return entryMetadataIndicatorsHTML(info.operation?{...entry,informativeTotalValue:info.value,informativeTotalManual:true}:entry);}
+
 function consumeEntryLoad(id){
   const rows=ensureEntryLoadModule(),index=rows.findIndex(x=>String(x.id)===String(id));
   if(index<0)return null;
@@ -12315,13 +12326,8 @@ function entryLoadColumnDisplayValue(load,key){
     default:return '';
   }
 }
-function entryLoadAmountSortValue(load){
-  const e=entryLoadData(load),rawText=String(load?.payload?.form?.fAmount??'').trim();
-  const raw=rawText?parseMoneyInput(rawText):Number(e.amount);
-  if(!Number.isFinite(raw))return 0;
-  const direction=financialDirection({type:e.type,isReversal:!!e.isReversal});
-  return direction?direction*Math.abs(raw):raw;
-}
+function entryLoadAmountSortValue(load){return entryLoadAmountInfo604(load).value??0;}
+
 function entryLoadSortValue(load,key){
   const e=entryLoadData(load);
   switch(key){
@@ -12396,7 +12402,7 @@ function renderEntryLoads(){
     `<div class="callout" style="margin-bottom:12px"><b>Contingência:</b> reúne tanto os preenchimentos salvos manualmente quanto os lançamentos retidos pela barreira orçamentária. A lógica antiga de “Salvar carga” foi preservada e agora se chama <b>Salvar em Contingência</b>. Somente a confirmação envia a operação para A Receber, A Pagar, Cartões, Conta ou Carteira.</div>
     <div class="toolbar"><input id="entryLoadSearch" placeholder="Pesquisar em toda a Contingência" value="${esc(State.filters.search||'')}">${hasFilters?'<button class="btn" id="entryLoadClearFilters">Limpar filtros</button>':''}<span class="spacer"></span><span class="entry-load-status">${rows.length} DE ${all.length} PENDENTE(S)</span></div>
     <div class="sort-hint" style="margin:0 0 7px 4px">↕ Clique no título para classificar • Shift/Ctrl + clique acrescenta outra coluna • 📌 fixa critérios • use a linha abaixo dos títulos para filtrar. Itens de BARREIRA ORÇAMENTÁRIA serão revalidados ao serem liberados.</div>
-    <div class="table-wrap app-vertical-table-scroll"><table><thead><tr>${th('Salva em','date')}${th('Origem','origin')}${th('Motivo','reason')}${th('Destino','destination')}${th('Competência','competence')}${th('Produto','description')}${th('Participante','participant')}${th('Parcela','installment')}${th('Valor','amount','num')}${th('Status','status')}<th>Ação</th></tr>${entryLoadColumnFilterHead()}</thead><tbody>${rows.length?rows.map(load=>{const e=entryLoadData(load),meta=entryLoadContingencyMeta(load),origin=entryLoadContingencyOriginLabel(load);return `<tr data-entry-load-id="${esc(load.id)}"><td>${esc(entryLoadColumnDisplayValue(load,'date'))}</td><td><span class="badge ${meta.origin==='BUDGET_BARRIER'?'warn':'open'}">${esc(origin)}</span></td><td>${esc(entryLoadContingencyReasonLabel(load))}</td><td><b>${esc(entryLoadLocationLabel(load))}</b></td><td>${esc(entryLoadCompetenceLabel(load))}</td><td>${esc(e.description||'—')}${entryMetadataIndicatorsHTML(e)}</td><td>${esc(e.participantName||'—')}</td><td>${esc(e.installment||'—')}</td><td class="num"><b>${esc(entryLoadAmountLabel(load))}</b></td><td><span class="entry-load-status">PENDENTE</span></td><td><button class="btn small entry-load-open" data-entry-load-open="${esc(load.id)}">Resolver</button> <button type="button" class="btn small danger entry-load-delete" data-entry-load-delete="${esc(load.id)}" aria-label="Excluir Contingência ${esc(e.description||load.id)}">Excluir</button></td></tr>`}).join(''):`<tr><td colspan="11"><div class="empty"><b>${all.length?'Nenhum item encontrado':'Nenhuma contingência pendente'}</b>${all.length?'Ajuste ou limpe os filtros para visualizar os itens.':'Use “Salvar em Contingência” no Novo lançamento quando quiser guardar o preenchimento sem lançar imediatamente. Valores barrados pelo orçamento também aparecerão aqui.'}</div></td></tr>`}</tbody></table></div>`);
+    <div class="table-wrap app-vertical-table-scroll"><table><thead><tr>${th('Salva em','date')}${th('Origem','origin')}${th('Motivo','reason')}${th('Destino','destination')}${th('Competência','competence')}${th('Produto','description')}${th('Participante','participant')}${th('Parcela','installment')}${th('Valor','amount','num')}${th('Status','status')}<th>Ação</th></tr>${entryLoadColumnFilterHead()}</thead><tbody>${rows.length?rows.map(load=>{const e=entryLoadData(load),meta=entryLoadContingencyMeta(load),origin=entryLoadContingencyOriginLabel(load);return `<tr data-entry-load-id="${esc(load.id)}"><td>${esc(entryLoadColumnDisplayValue(load,'date'))}</td><td><span class="badge ${meta.origin==='BUDGET_BARRIER'?'warn':'open'}">${esc(origin)}</span></td><td>${esc(entryLoadContingencyReasonLabel(load))}</td><td><b>${esc(entryLoadLocationLabel(load))}</b></td><td>${esc(entryLoadCompetenceLabel(load))}</td><td>${esc(e.description||'—')}${entryLoadIndicators604(load)}</td><td>${esc(e.participantName||'—')}</td><td>${esc(e.installment||'—')}</td><td class="num"><b>${esc(entryLoadAmountLabel(load))}</b>${entryLoadAmountCaption604(load)}</td><td><span class="entry-load-status">PENDENTE</span></td><td><button class="btn small entry-load-open" data-entry-load-open="${esc(load.id)}">Resolver</button> <button type="button" class="btn small danger entry-load-delete" data-entry-load-delete="${esc(load.id)}" aria-label="Excluir Contingência ${esc(e.description||load.id)}">Excluir</button></td></tr>`}).join(''):`<tr><td colspan="11"><div class="empty"><b>${all.length?'Nenhum item encontrado':'Nenhuma contingência pendente'}</b>${all.length?'Ajuste ou limpe os filtros para visualizar os itens.':'Use “Salvar em Contingência” no Novo lançamento quando quiser guardar o preenchimento sem lançar imediatamente. Valores barrados pelo orçamento também aparecerão aqui.'}</div></td></tr>`}</tbody></table></div>`);
   $('#entryLoadSearch').oninput=e=>{const value=e.target.value,caret=e.target.selectionStart;State.filters.search=value;renderEntryLoads();requestAnimationFrame(()=>{const input=$('#entryLoadSearch');if(input){input.focus();if(Number.isFinite(caret))input.setSelectionRange(caret,caret);}});};
   if($('#entryLoadClearFilters'))$('#entryLoadClearFilters').onclick=()=>{State.filters.search='';State.filters.columns={};render();};
   let filterTimer=null;
@@ -31708,7 +31714,7 @@ function createFullBackupPackage(){
   return {
     authentication,
     backupFormat:FULL_BACKUP_FORMAT,backupVersion:FULL_BACKUP_VERSION,createdAt:nowISO(),
-    app:state.app||'Sistema Financeiro',appVersion:'v1.603',sourceVersion:state.version||null,
+    app:state.app||'Sistema Financeiro',appVersion:'v1.604',sourceVersion:state.version||null,
     ui:{selectedYear:Number(State.year),selectedMonth:Number(State.month),theme:backupTheme()},
     inventory:backupInventory(state.database),integrity:backupIntegrityManifest(state),state
   };
@@ -42699,7 +42705,7 @@ const cv325OpenContractV324=openContractV2Modal;
 openContractV2Modal=function(record=null,draft=null){cv325OpenContractV324(record,draft);cv325EnhanceContractModal(record,draft);};
 
 const cv325BackupV324=createFullBackupPackage;
-createFullBackupPackage=function(){const pkg=cv325BackupV324();pkg.appVersion='v1.603';return pkg;};
+createFullBackupPackage=function(){const pkg=cv325BackupV324();pkg.appVersion='v1.604';return pkg;};
 
 // v1.326 — Projeção contratual: a competência aberta é um horizonte,
 // nunca a origem das datas ou uma recorrência financeira independente.
