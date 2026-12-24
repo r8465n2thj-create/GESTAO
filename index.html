@@ -10,7 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>Gestão Financeira v1.600 — Arquitetura modular integrada</title>
+  <title>Gestão Financeira v1.603 — Arquitetura modular integrada</title>
   <!-- v1.414 — CONTINGÊNCIA MULTIMÓDULOS E SELOS DE RESERVAS. Base v1.413 — CORREÇÃO PONTUAL REALOCAÇÃO: a interface didática v1.412 passa a chamar o validador soberano do motor v1.410 por uma API global explícita. Corrige o botão CONFIRMAR REALOCAÇÃO que gerava ReferenceError por tentar acessar baValidateSources fora do escopo léxico do motor. Nenhum cálculo, regra de grupos, capacidade de doação, sinais, Contingência, Provisão ou motor financeiro foi alterado. -->
 <!-- v1.412 — REALOCAÇÃO POR GRUPOS / CONTROLE MANUAL: preserva integralmente o motor único v1.410 e a etapa didática v1.411, refinando exclusivamente a tela de origem da realocação. Cada grupo elegível exibe suas Categorias em lista vertical, Saldo disponível e campo editável RETIRAR; a sugestão inicial pode ser reaplicada ou limpa e o usuário decide a distribuição entre as Categorias dentro dos limites e da hierarquia soberana. Exibe subtotal escolhido por grupo e resumo NECESSÁRIO / SELECIONADO / FALTA REALOCAR em tempo real. Não cria rolagem horizontal; apenas rolagem vertical quando necessária. NÃO ALOCADO continua sendo consumido primeiro por regra do motor. Nenhum cálculo, sinal, título, baixa, Provisão, Reserva, Contingência ou conservação orçamentária é alterado. -->
   <!-- v1.411 — REALOCAÇÃO DIDÁTICA: mantém integralmente o motor único v1.410 e substitui apenas a interface de ajuste/realocação por fluxo em duas etapas: 1) Categoria + novo ORÇADO com TETO/ORÇADO/OCUPADO/SALDO LIVRE; 2) origem do aumento com NÃO ALOCADO automático, doadores elegíveis, Saldo disponível, valor a retirar e resumo necessário/escolhido/falta. A Contingência reutiliza a mesma interface. Nenhum cálculo, sinal, título, baixa, Provisão ou regra de conservação orçamentária é substituído. -->
@@ -5813,7 +5813,7 @@ button.brand-mark{border:0;color:inherit;cursor:pointer;flex-shrink:0}button.bra
       <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" type="button" title="Recolher menu lateral" aria-label="Recolher menu lateral">‹</button>
       <div class="brand">
         <button type="button" class="brand-mark" id="appLauncherBtn" title="Abrir aplicativos" aria-label="Abrir aplicativos">GF</button>
-        <div><strong>Gestão Financeira</strong><span>Excel → Web • v1.600</span></div>
+        <div><strong>Gestão Financeira</strong><span>Excel → Web • v1.603</span></div>
       </div>
       <nav id="nav" class="nav"></nav>
       <div class="sidebar-footer">
@@ -21377,9 +21377,15 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
   if(existing)$('#deleteEntrySeries').onclick=()=>deleteEntrySeriesInteractive(existing,{closeModalOnSuccess:true});
   if(entryLoad)$('#deleteEntryLoad').onclick=()=>deleteEntryLoad(entryLoad.id);
 
+  // O valor total já define entrada/saída em uma nova operação automática de Conta/Carteira.
+  const entryProductSigned601=value=>{
+    const n=Number(value),type=$('#fType')?.value,total=parseMoneyInput($('#fRateioTotal')?.value||'');
+    return !existing&&automaticOperationRecognition&&['ACCOUNT','WALLET'].includes(type)&&Number.isFinite(n)&&Number.isFinite(total)&&Math.abs(total)>=.005?roundMoney2(Math.sign(total)*Math.abs(n)):n;
+  };
+  const entryProductValue601=raw=>entryProductSigned601(parseMoneyInput(raw));
   const controlledType=()=>['RECEIVABLE','PAYABLE','CARD'].includes($('#fType').value);
   const entryPlanCurrentSigned=()=>{
-    const raw=parseMoneyInput($('#fAmount').value);if(!Number.isFinite(raw))return 0;
+    const raw=entryProductValue601($('#fAmount')?.value||'');if(!Number.isFinite(raw))return 0;
     const t=$('#fType').value,d=financialDirection({type:t,isReversal:currentReversal()});
     return d?roundMoney2(d*Math.abs(raw)):roundMoney2(raw);
   };
@@ -21570,7 +21576,7 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
   const currentReversal=()=>controlledType()&&!!$('#fReversal')?.checked;
   const signedSourceAmount=()=>{
     if(parcelThisValueAwaitingAmount)return Number(syncEntryDraftPlan(false)[installmentPlanCurrent($('#fInstallment').value||'1')-1]||0);
-    const n=parseMoneyInput($('#fAmount').value);if(!Number.isFinite(n))return NaN;
+    const n=entryProductValue601($('#fAmount')?.value||'');if(!Number.isFinite(n))return NaN;
     const t=$('#fType').value,d=financialDirection({type:t,isReversal:currentReversal()});
     return d?roundMoney2(d*Math.abs(n)):roundMoney2(n);
   };
@@ -22190,10 +22196,10 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
   const rateioRawToSigned=raw=>{
     const n=Number(raw);if(!Number.isFinite(n))return NaN;
     const t=$('#fType').value,d=financialDirection({type:t,isReversal:currentReversal()});
-    return d?roundMoney2(d*Math.abs(n)):roundMoney2(n);
+    return d?roundMoney2(d*Math.abs(n)):entryProductSigned601(n);
   };
   const rateioSignedToRaw=signed=>rateioControlled()?Math.abs(Number(signed)||0):roundMoney2(Number(signed)||0);
-  const rateioMainRaw=()=>parseMoneyInput($('#fAmount')?.value||'');
+  const rateioMainRaw=()=>entryProductValue601($('#fAmount')?.value||'');
   const rateioTotalRaw=()=>parseMoneyInput($('#fRateioTotal')?.value||'');
   const automaticSplitState=()=>automaticOperationSplitState(rateioTotalRaw(),rateioMainRaw(),rateioRows.map(row=>({amount:rateioSignedToRaw(rateioSourcePlan(row)[rateioMeta().current-1]||0)})),rateioControlled());
   const syncAutomaticRateioRecognition=()=>{
@@ -22202,7 +22208,7 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
     // Um rateio já iniciado mantém seu próprio total e os demais Produtos.
     if(parcelThisValueActive&&!parcelThisValueAwaitingAmount&&parcelThisValueRateioTotalSigned==null&&!rateioRows.length&&!rateioDraftRow){
       const installmentValue=rateioMainRaw();
-      if(Number.isFinite(installmentValue))$('#fRateioTotal').value=formatMoneyInput(Math.abs(installmentValue));
+      if(Number.isFinite(installmentValue))$('#fRateioTotal').value=['ACCOUNT','WALLET'].includes($('#fType').value)?formatSignedMoneyInput(installmentValue):formatMoneyInput(Math.abs(installmentValue));
     }
     const state=automaticSplitState();$('#fRateioEnabled').checked=state.valid&&state.rateio;
     const note=$('#fRateioTopNote');if(note)note.innerHTML=!state.valid?'Informe o valor do Produto 1.':state.complete?'Valor da operação completo.':state.remaining>0?`Falta distribuir <b>${fmtMoney(state.remaining)}</b> entre os Produtos.`:`Os Produtos excedem o valor da operação em <b>${fmtMoney(Math.abs(state.remaining))}</b>.`;
@@ -22706,6 +22712,7 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
     return {row,product:p,category:cat,subcategory:sub,plan,sharePlan};
   };
   const confirmRateioPrimary=(silent=false)=>{
+    const primaryValue601=entryProductValue601($('#fAmount').value);if(Number.isFinite(primaryValue601)&&!existing&&automaticOperationRecognition&&['ACCOUNT','WALLET'].includes($('#fType').value))$('#fAmount').value=formatSignedMoneyInput(primaryValue601);
     if(parcelThisValueAwaitingAmount&&!applyParcelThisValue())return;
     renderEntryInstallmentHistory();
     if(!applyProduct())return;
@@ -22816,7 +22823,7 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
     });
   };
   const rateioSharingPending495=(row=null)=>{const mode=rateioSharingMode(row);if(!mode)return false;const masters=rateioMasterShareRows(row);if(!masters.length)return true;return masters.some(m=>{const spec=row?row.sharing?.[m.id]||{}:m;return !financialSharingRowClassificationValidation({...spec,name:m.name,participantName:m.participantName},'este Produto').ok||!!sharingScheduleValidate(spec);});};
-  const rateioPendingRefresh495=()=>{const primary=$('#operationPrimaryCard .product-pending-slot495');if(primary)primary.innerHTML=operationProductPendingHTML495(operationProductPending495({product:findProductByName($('#fDescription').value),categoryId:$('#fCategory').value,subcategoryId:$('#fSubcategory').value,amount:parseMoneyInput($('#fAmount').value),participant:$('#fParticipant').value,assetQuantity:$('#fPatrimonialQuantity')?.value,stockQuantity:$('#fStockQuantity')?.value,stockApplicable:$('#fStockQuantityField')?.style.display!=='none',assetApplicable:$('#fPatrimonialQuantityField')?.style.display!=='none',sharingPending:rateioSharingPending495()}));for(const card of $$('#fRateioProductsArea [data-rateio-confirmed],#fRateioProductsArea [data-rateio-draft]')){const id=card.dataset.rateioConfirmed||card.dataset.rateioDraft,row=rateioDraftRow?.id===id?rateioDraftRow:rateioRows.find(r=>r.id===id);if(!row)continue;const slot=$('.product-pending-slot495',card);if(slot)slot.innerHTML=operationProductPendingHTML495(operationProductPending495({product:findProductByName(row.description||''),categoryId:row.categoryId,subcategoryId:row.subcategoryId,amount:row.amount,participant:$('#fParticipant').value,assetQuantity:row.patrimonialQuantity,stockQuantity:row.stockQuantity,stockApplicable:rateioStockApplicable(row),assetApplicable:!opts.originContext,sharingPending:rateioSharingPending495(row)}));}};
+  const rateioPendingRefresh495=()=>{const primary=$('#operationPrimaryCard .product-pending-slot495');if(primary)primary.innerHTML=operationProductPendingHTML495(operationProductPending495({product:findProductByName($('#fDescription').value),categoryId:$('#fCategory').value,subcategoryId:$('#fSubcategory').value,amount:entryProductValue601($('#fAmount')?.value||''),participant:$('#fParticipant').value,assetQuantity:$('#fPatrimonialQuantity')?.value,stockQuantity:$('#fStockQuantity')?.value,stockApplicable:$('#fStockQuantityField')?.style.display!=='none',assetApplicable:$('#fPatrimonialQuantityField')?.style.display!=='none',sharingPending:rateioSharingPending495()}));for(const card of $$('#fRateioProductsArea [data-rateio-confirmed],#fRateioProductsArea [data-rateio-draft]')){const id=card.dataset.rateioConfirmed||card.dataset.rateioDraft,row=rateioDraftRow?.id===id?rateioDraftRow:rateioRows.find(r=>r.id===id);if(!row)continue;const slot=$('.product-pending-slot495',card);if(slot)slot.innerHTML=operationProductPendingHTML495(operationProductPending495({product:findProductByName(row.description||''),categoryId:row.categoryId,subcategoryId:row.subcategoryId,amount:row.amount,participant:$('#fParticipant').value,assetQuantity:row.patrimonialQuantity,stockQuantity:row.stockQuantity,stockApplicable:rateioStockApplicable(row),assetApplicable:!opts.originContext,sharingPending:rateioSharingPending495(row)}));}};
   const renderPrimaryProductCard=()=>{
     const confirmed=rateioPrimaryCurrentConfirmed(),fields=$('#operationPrimaryFields');
     fields.hidden=confirmed;$('#operationPrimarySummary').hidden=!confirmed;
@@ -22910,7 +22917,7 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
       rateioDraftRow.categoryId=sel.value||null;rateioDraftRow.subcategoryId=null;rateioDraftRow.classificationOrigin495={autoCategory:false,autoSubcategory:false};notifyCategoryBalanceForPeriods(rateioDraftRow.categoryId,entryCategoryAlertPeriods());renderRateioProducts();});
     $$('.rateio-subcategory',host).forEach(sel=>sel.onchange=()=>{if(rateioDraftRow?.id===sel.dataset.rateioId){rateioDraftRow.subcategoryId=sel.value||null;if(rateioDraftRow.classificationOrigin495)rateioDraftRow.classificationOrigin495.autoSubcategory=false;rateioPendingRefresh495();}});
     $$('.rateio-note',host).forEach(inp=>inp.oninput=()=>{inp.value=inp.value.toUpperCase();if(rateioDraftRow?.id!==inp.dataset.rateioId)return;rateioDraftRow.note=inp.value;rateioDraftRow.noteInherited=false;for(const spec of Object.values(rateioDraftRow.sharing||{}))if(spec.noteInherited)spec.counterpartNote=rateioDraftRow.note;});
-    $$('.rateio-amount',host).forEach(inp=>{inp.oninput=()=>{if(rateioDraftRow?.id!==inp.dataset.rateioId)return;const n=parseMoneyInput(inp.value);rateioDraftRow.amount=Number.isFinite(n)?n:null;rateioDraftRow.installmentPlan=null;rateioDraftRow.sourcePlanCustomized=false;for(const spec of Object.values(rateioDraftRow.sharing||{})){spec.manualOverrides=[];spec.installmentPlan=null;}rateioUpdateSummary();markTotalPreviewForRecalc();refreshInformativeTotalPreview(true);};inp.onblur=()=>{if(rateioDraftRow?.id===inp.dataset.rateioId&&rateioDraftRow.amount!=null)renderRateioProducts();refreshInformativeTotalPreview(false);};});
+    $$('.rateio-amount',host).forEach(inp=>{inp.oninput=()=>{if(rateioDraftRow?.id!==inp.dataset.rateioId)return;const n=entryProductValue601(inp.value);rateioDraftRow.amount=Number.isFinite(n)?n:null;rateioDraftRow.installmentPlan=null;rateioDraftRow.sourcePlanCustomized=false;for(const spec of Object.values(rateioDraftRow.sharing||{})){spec.manualOverrides=[];spec.installmentPlan=null;}rateioUpdateSummary();markTotalPreviewForRecalc();refreshInformativeTotalPreview(true);};inp.onblur=()=>{if(rateioDraftRow?.id===inp.dataset.rateioId&&rateioDraftRow.amount!=null)renderRateioProducts();refreshInformativeTotalPreview(false);};});
     $$('.rateio-share-category',host).forEach(sel=>sel.onchange=()=>{const rowId=sel.dataset.rateioId,masterId=sel.dataset.masterId,row=rateioDraftRow?.id===rowId?rateioDraftRow:rateioRows.find(r=>r.id===rowId),master=rateioMasterShareRows(row).find(m=>m.id===masterId);if(!row||!master)return;const spec=rateioEnsureShareSpec(row,master);spec.counterpartCategoryId=sel.value||null;spec.counterpartSubcategoryId=null;notifyCategoryBalanceForPeriods(spec.counterpartCategoryId,entryCategoryAlertPeriods());renderRateioProducts();});
     $$('.rateio-share-subcategory',host).forEach(sel=>sel.onchange=()=>{const rowId=sel.dataset.rateioId,masterId=sel.dataset.masterId,row=rateioDraftRow?.id===rowId?rateioDraftRow:rateioRows.find(r=>r.id===rowId),master=rateioMasterShareRows(row).find(m=>m.id===masterId);if(row&&master)rateioEnsureShareSpec(row,master).counterpartSubcategoryId=sel.value||null;});
     $$('.rateio-share-note',host).forEach(inp=>inp.oninput=()=>{inp.value=inp.value.toUpperCase();const rowId=inp.dataset.rateioId,masterId=inp.dataset.masterId,row=rateioDraftRow?.id===rowId?rateioDraftRow:rateioRows.find(r=>r.id===rowId),master=rateioMasterShareRows(row).find(m=>m.id===masterId);if(row&&master){const spec=rateioEnsureShareSpec(row,master);spec.counterpartNote=inp.value;spec.noteInherited=false;}});
@@ -23125,7 +23132,7 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
     const p=(database().products||[]).find(x=>String(x.id||'')===String(appliedProductId||''))||findProductByName($('#fDescription')?.value||'');
     const type=$('#fType')?.value||e.type,purchaseType=['PAYABLE','CARD','ACCOUNT','WALLET'].includes(type);
     const directMode=!opts.cycleContext&&!opts.originContext;
-    const reversal=!!$('#fReversal')?.checked,rawAmount=parseMoneyInput($('#fAmount')?.value||'');
+    const reversal=!!$('#fReversal')?.checked,rawAmount=entryProductValue601($('#fAmount')?.value||'');
     const potentialPurchase=(type==='PAYABLE'||type==='CARD')?!reversal:(type==='ACCOUNT'||type==='WALLET')?(!Number.isFinite(rawAmount)||rawAmount<0):false;
     const existingDirect=!!existing&&String(e.stockConfirmationModel||'')==='MANUAL_PURCHASE_V1346';
     const show=!!p?.stockEnabled&&purchaseType&&potentialPurchase&&(!existing||existingDirect||!directMode);
@@ -23660,7 +23667,7 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
     }
     markTotalPreviewForRecalc();renderEntryInstallmentHistory();refreshShareAmounts();renderRateioProducts();refreshEntryUseBalance();refreshInformativeTotalPreview(true);
   };
-  $('#fAmount').onblur=()=>{if(parcelThisValueAwaitingAmount&&Math.abs(entryPlanCurrentSigned())>=.005){if(!applyParcelThisValue())return;refreshInstallmentFieldRules();}const n=parseMoneyInput($('#fAmount').value);if(Number.isFinite(n)&&n!==0){const t=$('#fType').value;$('#fAmount').value=['ACCOUNT','WALLET'].includes(t)?formatSignedMoneyInput(n):formatMoneyInput(n);}renderEntryInstallmentHistory();refreshShareAmounts();renderRateioProducts();refreshEntryUseBalance();refreshInformativeTotalPreview(false);};
+  $('#fAmount').onblur=()=>{if(parcelThisValueAwaitingAmount&&Math.abs(entryPlanCurrentSigned())>=.005){if(!applyParcelThisValue())return;refreshInstallmentFieldRules();}const n=entryProductValue601($('#fAmount')?.value||'');if(Number.isFinite(n)&&n!==0){const t=$('#fType').value;$('#fAmount').value=['ACCOUNT','WALLET'].includes(t)?formatSignedMoneyInput(n):formatMoneyInput(n);}renderEntryInstallmentHistory();refreshShareAmounts();renderRateioProducts();refreshEntryUseBalance();refreshInformativeTotalPreview(false);};
   $('#fNote').oninput=()=>{const el=$('#fNote');el.value=el.value.toUpperCase();syncInheritedSharingCounterpartText('note');if(rateioDraftRow?.noteInherited){rateioDraftRow.note=el.value;for(const spec of Object.values(rateioDraftRow.sharing||{}))if(spec.noteInherited)spec.counterpartNote=rateioDraftRow.note;}renderRateioProducts();};
   $('#fDue').onchange=()=>{const future=applyNewEntryFutureDueRule(true);if(!future.active&&entryDateInputDay($('#fDue'))===30&&norm($('#fStatus').value)!=='A APROPRIAR'){if(confirm('Deseja colocar o status "A APROPRIAR"?')){$('#fStatus').value='A APROPRIAR';}}installmentDraftDuePlan=installmentDuePlanBuild(entryInstallmentSchedulePreview(),installmentPlanTotal($('#fInstallment').value||'1'),installmentPlanCurrent($('#fInstallment').value||'1'),installmentDraftDuePlan);markTotalPreviewForRecalc();refreshNextMonthCardField();rateioRefreshInheritedDisplays();renderEntryInstallmentHistory();refreshInformativeTotalPreview(true);};
   $('#fPaid').onchange=rateioRefreshInheritedDisplays;$('#fDate').onchange=rateioRefreshInheritedDisplays;
@@ -23828,7 +23835,7 @@ function openEntryModal(entryOrDefaults={},entryLoad=null,opts={}){
     if(!validateMandatoryClassification())return;
 
     if(!participantName){toast('INFORME O PARTICIPANTE PARA CONCLUIR O LANÇAMENTO.','bad');$('#fParticipant').focus();return}
-    let amount=parseMoneyInput($('#fAmount').value);if(controlledType()&&(!Number.isFinite(amount)||amount===0)){toast('Informe um valor válido.','bad');$('#fAmount').focus();return}
+    let amount=entryProductValue601($('#fAmount')?.value||'');if(controlledType()&&(!Number.isFinite(amount)||amount===0)){toast('Informe um valor válido.','bad');$('#fAmount').focus();return}
     if(totalPreviewManual&&!Number.isFinite(parseMoneyInput($('#fInformativeTotal')?.value))){toast('Corrija o Valor total da operação.','bad');$('#fInformativeTotal')?.focus();return;}
     if((type==='ACCOUNT'||type==='WALLET')&&!Number.isFinite(amount))amount=0;
     const isReversal=controlledType()&&!!$('#fReversal').checked;
@@ -31362,6 +31369,7 @@ async function deleteOpenMonthFinancialTransactions(period){
   const snapshot=deepClone(State.db);
   try{
     const ids=new Set(rows.map(e=>e.id));
+    const contractDeletedNodes602=contractAgendaDeletedNodes602(ids);
     const budgetIds=new Set(monthBudgets.map(b=>b.id));
 
     d.entries=(d.entries||[]).filter(e=>!ids.has(e.id));
@@ -31378,7 +31386,7 @@ async function deleteOpenMonthFinancialTransactions(period){
     }
 
     State.selected.clear();
-    addAudit('PERIOD',period.id,'MONTH_FINANCIAL_DELETE',null,null,null,{
+    const monthDeletionAudit602=addAudit('PERIOD',period.id,'MONTH_FINANCIAL_DELETE',null,null,null,{
       year:period.year,
       month:period.month,
       totalEntries:rows.length,
@@ -31387,6 +31395,7 @@ async function deleteOpenMonthFinancialTransactions(period){
       deletedBudgetAmount:budgetTotal
     });
 
+    contractAgendaAfterMonthDelete602(contractDeletedNodes602,monthDeletionAudit602);
     await persist('Lançamentos e orçamentos do mês excluídos');
     toast(`${rows.length} lançamento(s) e ${monthBudgets.length} orçamento(s) de ${label} excluído(s) com sucesso.`,'good');
     return true;
@@ -31699,7 +31708,7 @@ function createFullBackupPackage(){
   return {
     authentication,
     backupFormat:FULL_BACKUP_FORMAT,backupVersion:FULL_BACKUP_VERSION,createdAt:nowISO(),
-    app:state.app||'Sistema Financeiro',appVersion:'v1.600',sourceVersion:state.version||null,
+    app:state.app||'Sistema Financeiro',appVersion:'v1.603',sourceVersion:state.version||null,
     ui:{selectedYear:Number(State.year),selectedMonth:Number(State.month),theme:backupTheme()},
     inventory:backupInventory(state.database),integrity:backupIntegrityManifest(state),state
   };
@@ -40909,6 +40918,7 @@ async function startAuthenticatedApp(ui={},options={}){
   normalizeFinancialSigns();
   normalizeFinancialPrecision();
   repairSettlementCounterparts();
+  const ledgerSplitRepaired601=repairKnownLedgerSplit601();
   initializeCardBills();
   initPeriodControls();
   // v1.229 — RESTAURAÇÃO/ABERTURA DO ARQUIVO NÃO É TRANSFERÊNCIA DE MÊS.
@@ -40946,6 +40956,7 @@ async function startAuthenticatedApp(ui={},options={}){
   // Persistência técnica da abertura: salva migrações/normalizações, mas não deve
   // sobrescrever o BACKUP_AUTOMATICO antes da primeira operação real da sessão.
   await persist(clearedInitialRegistries?'Cadastros iniciais solicitados foram zerados':clearedModules?'Documentos, Cotações e Contratos apagados':purged?'Lançamentos financeiros apagados':contractDatesRepaired?`${contractDatesRepaired} título(s) de contrato com Data alinhada à Data de Início`:installmentPlansRepaired?`${installmentPlansRepaired} plano(s) de parcelas normalizado(s)`:identityRepaired?`${identityRepaired} identificador(es) de Título/Parcela normalizado(s)`:repairedSharing?`${repairedSharing} parcela(s) de compartilhamento recuperada(s)`:'Dados salvos',{suppressAutomaticBackup:true});
+  if(ledgerSplitRepaired601)toast('Divisão corrigida: sabonete − R$ 2,00 e detergente − R$ 3,50. Total preservado: − R$ 5,50.','good');
   UNDO_CAPTURE_ENABLED=true;
   await syncUndoLastOperationButton();
   syncGlobalHeaderAlertsUI(true);
@@ -42688,7 +42699,7 @@ const cv325OpenContractV324=openContractV2Modal;
 openContractV2Modal=function(record=null,draft=null){cv325OpenContractV324(record,draft);cv325EnhanceContractModal(record,draft);};
 
 const cv325BackupV324=createFullBackupPackage;
-createFullBackupPackage=function(){const pkg=cv325BackupV324();pkg.appVersion='v1.600';return pkg;};
+createFullBackupPackage=function(){const pkg=cv325BackupV324();pkg.appVersion='v1.603';return pkg;};
 
 // v1.326 — Projeção contratual: a competência aberta é um horizonte,
 // nunca a origem das datas ou uma recorrência financeira independente.
@@ -43176,7 +43187,7 @@ setPeriodActiveSequential=async function(period,desired,inputEl=null,options={})
   // Final materializer: skipped parcels do not create principal or counterpart titles.
   materializeContractInstallmentsForPeriod=function(year,month,contractIds=null){
     if(CV2.restoring||!periodAllowsOperations(Number(year),Number(month)))return 0;ensureContractModuleV2();const key=periodKey(Number(year),Number(month));let created=0;const ready=[];
-    for(const c of database().contracts||[]){if(c.deleted||c.contractLinkRole==='SHARING_COUNTERPART'||contractIds&&!contractIds.includes(c.id))continue;for(const {batch:b,plan:p} of cv2AllPlans(c)){if(b.cycleAssignment==='NEXT_CYCLE_PENDING'||p.skipFinancial)continue;const targets=[{c,b,p},...(b.counterpartPlans||[]).filter(x=>x.parentScheduledInstallmentId===p.scheduledInstallmentId).map(x=>({c:database().contracts.find(y=>y.id===x.contractId),b:x.batch,p:x.plan}))];for(const target of targets){const {c:cc,b:bb,p:pp}=target;if(!cc||pp.competence!==key||pp.skipFinancial)continue;const found=cv2FindEntry(cc,bb,pp);if(found){if(cc.contractLinkRole==='SHARING_COUNTERPART')cv341ApplyInstallmentIdentity(cc,bb,pp,found);if(!pp.materialized)Object.assign(pp,{materialized:true,entryId:found.id,titleId:found.titleId,installmentId:found.installmentId});continue;}if(pp.materialized||cc.contractLinkRole==='SHARING_COUNTERPART'&&Number(pp.amount)===0||pp.migrationReviewRequired)continue;ready.push({...target,entry:cv2Build(cc,bb,pp)});}}}
+    for(const c of database().contracts||[]){if(c.deleted||c.contractLinkRole==='SHARING_COUNTERPART'||contractIds&&!contractIds.includes(c.id))continue;for(const {batch:b,plan:p} of cv2AllPlans(c)){if(b.cycleAssignment==='NEXT_CYCLE_PENDING'||p.skipFinancial||p.awaitingPeriodOpen602)continue;const targets=[{c,b,p},...(b.counterpartPlans||[]).filter(x=>x.parentScheduledInstallmentId===p.scheduledInstallmentId).map(x=>({c:database().contracts.find(y=>y.id===x.contractId),b:x.batch,p:x.plan}))];for(const target of targets){const {c:cc,b:bb,p:pp}=target;if(!cc||pp.competence!==key||pp.skipFinancial||pp.awaitingPeriodOpen602)continue;const found=cv2FindEntry(cc,bb,pp);if(found){if(cc.contractLinkRole==='SHARING_COUNTERPART')cv341ApplyInstallmentIdentity(cc,bb,pp,found);if(!pp.materialized)Object.assign(pp,{materialized:true,entryId:found.id,titleId:found.titleId,installmentId:found.installmentId});continue;}if(pp.materialized||cc.contractLinkRole==='SHARING_COUNTERPART'&&Number(pp.amount)===0||pp.migrationReviewRequired)continue;ready.push({...target,entry:cv2Build(cc,bb,pp)});}}}
     const groups414=new Map();
  for(const row of ready){const id=row.c.contractLinkRole==='SHARING_COUNTERPART'?(row.c.parentContractId||row.c.sourceContractId||row.c.linkedContractId||row.c.id):row.c.id;if(!groups414.has(id))groups414.set(id,[]);groups414.get(id).push(row);}
  for(const [id,group] of groups414){if(!contingencyGeneratedGate414(group.map(x=>x.entry),{kind:'CONTRACT_V2',id,year:Number(year),month:Number(month)}))continue;
@@ -43377,7 +43388,7 @@ return created;
   const cv327PeriodBase=setPeriodActiveSequential;
   setPeriodActiveSequential=async function(period,desired,inputEl=null,options={}){
     const result=await cv327PeriodBase(period,desired,inputEl,options);if(!desired||!State.db)return result;CV2.restoreSnapshot=false;
-    await cycleAtomic(async()=>{const n=evaluateContractCycles();const m=materializeContractInstallmentsForPeriod(Number(period.year),Number(period.month));await persist('Competência aberta • ciclos contratuais e Contingência atualizados');return n+m;},'Competência aberta • ciclos contratuais');
+    await cycleAtomic(async()=>{if(result)reconcileContractPeriod602(Number(period.year),Number(period.month),{releasePending:true});const n=evaluateContractCycles();const m=materializeContractInstallmentsForPeriod(Number(period.year),Number(period.month));await persist('Competência aberta • ciclos contratuais e Contingência atualizados');return n+m;},'Competência aberta • ciclos contratuais');
     if(result)await cv347ExecuteQueuedTransfersForPeriod(Number(period.year),Number(period.month));
     return result;
   };
@@ -49562,16 +49573,67 @@ function paymentDetails598(e){
 }
 function paymentBadge598(e){const info=paymentDetails598(e);return `<button type="button" class="payment-badge598 ${info.method?'':'unset'}" data-payment-entry598="${esc(e.id)}" title="Consultar e copiar dados de pagamento — ${esc(info.source)}">${esc(info.label)}</button>`;}
 function paymentCrc598(text){let crc=0xffff;for(const byte of new TextEncoder().encode(text)){crc^=byte<<8;for(let bit=0;bit<8;bit++)crc=(crc&0x8000)?((crc<<1)^0x1021)&0xffff:(crc<<1)&0xffff;}return crc.toString(16).toUpperCase().padStart(4,'0');}
-function paymentPixQr598(raw,p){
- const value=String(raw||'').trim();
- if(value.startsWith('000201')&&value.includes('br.gov.bcb.pix'))return /6304[\da-f]{4}$/i.test(value)&&paymentCrc598(value.slice(0,-4))===value.slice(-4).toUpperCase()?value:null;
- let key=value;if(!/^[\x21-\x7e]+$/.test(key.replace(/[\s()-]/g,'')))return null;if(/^[\d.\-/]+$/.test(key))key=key.replace(/\D/g,'');else if(key.startsWith('+'))key=key.replace(/[\s()-]/g,'');
- if(!(/^\d{11}$|^\d{14}$|^\+\d{10,15}$|^[^\s@]+@[^\s@]+\.[^\s@]+$|^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(key))||key.length>77)return null;
- const clean=(v,n)=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9 .-]/g,'').trim().slice(0,n);
- const name=clean(p?.legalName||p?.nickname,25),city=clean(p?.city,15);if(!name||!city)return null;
- const tlv=(id,v)=>id+String(v.length).padStart(2,'0')+v;
- const payload=tlv('00','01')+tlv('26',tlv('00','br.gov.bcb.pix')+tlv('01',key))+tlv('52','0000')+tlv('53','986')+tlv('58','BR')+tlv('59',name)+tlv('60',city)+tlv('62',tlv('05','***'))+'6304';return payload+paymentCrc598(payload);
+// Entrada de PIX: mantém o texto original para copiar; normaliza somente a leitura do QR.
+function paymentPixInput603(raw){
+ let value=String(raw??'').replace(/[\u200B-\u200D\u2060\uFEFF]/g,'').trim();
+ if((value.startsWith('"')&&value.endsWith('"'))||(value.startsWith("'")&&value.endsWith("'")))value=value.slice(1,-1).trim();
+ return value.replace(/^(?:chave(?:\s+pix)?|pix(?:\s+copia\s+e\s+cola)?|c[oó]digo\s+pix|cpf|cnpj|e-?mail|telefone|celular|aleat[oó]ria)\s*:\s*/i,'').trim();
 }
+function paymentPixFields603(value){
+ try{
+  const bytes=new TextEncoder().encode(value),fields=new Map(),decoder=new TextDecoder('utf-8',{fatal:true});let offset=0;
+  while(offset<bytes.length){
+   if(offset+4>bytes.length)return null;
+   const tag=String.fromCharCode(bytes[offset],bytes[offset+1]),size=String.fromCharCode(bytes[offset+2],bytes[offset+3]);
+   if(!/^\d{2}$/.test(tag)||!/^\d{2}$/.test(size)||fields.has(tag))return null;
+   offset+=4;const end=offset+Number(size);if(end>bytes.length)return null;
+   fields.set(tag,decoder.decode(bytes.slice(offset,end)));offset=end;
+  }
+  return fields;
+ }catch(_){return null;}
+}
+function paymentPixPayload603(value){
+ const candidates=[value,value.replace(/[\r\n\t]/g,''),value.replace(/[\r\n\t]/g,'').replace(/\u00a0/g,' '),value.replace(/\s/g,'')];
+ for(const candidate of [...new Set(candidates)]){
+  if(!candidate.startsWith('000201')||!/6304[\da-f]{4}$/i.test(candidate)||paymentCrc598(candidate.slice(0,-4))!==candidate.slice(-4).toUpperCase())continue;
+  const fields=paymentPixFields603(candidate);if(!fields||fields.get('00')!=='01')continue;
+  const gui=[...fields].some(([tag,data])=>Number(tag)>=26&&Number(tag)<=51&&paymentPixFields603(data)?.get('00')?.toLowerCase()==='br.gov.bcb.pix');
+  if(gui)return candidate;
+ }
+ return null;
+}
+function paymentPixCpf603(value){
+ if(!/^\d{11}$/.test(value)||/^(\d)\1{10}$/.test(value))return false;
+ for(let length=9;length<=10;length++){let sum=0;for(let i=0;i<length;i++)sum+=Number(value[i])*(length+1-i);const digit=(sum*10)%11%10;if(digit!==Number(value[length]))return false;}return true;
+}
+function paymentPixKey603(raw){
+ let value=paymentPixInput603(raw).replace(/[\r\n\t]/g,'');if(!value||!/^[\x20-\x7e]+$/.test(value))return null;
+ if(/^[\da-f]{32}$/i.test(value))value=value.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');
+ if(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(value))return value.toLowerCase();
+ if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)&&value.length<=77)return value;
+ if(/^\+[\d\s().-]+$/.test(value)){const key='+'+value.replace(/\D/g,'');return /^\+[1-9]\d{7,14}$/.test(key)?key:null;}
+ if(!/^[\d\s().\/-]+$/.test(value))return null;
+ const digits=value.replace(/\D/g,'');
+ if(/^55\d{10,11}$/.test(digits))return '+'+digits;
+ if((/[()]/.test(value)&&/^\d{10,11}$/.test(digits))||/^\d{10}$/.test(digits))return '+55'+digits;
+ if(/^\d{11}$/.test(digits)){
+  if(!value.includes('.')&&!paymentPixCpf603(digits)&&/^[1-9]\d9\d{8}$/.test(digits))return '+55'+digits;
+  return digits;
+ }
+ return /^\d{14}$/.test(digits)?digits:null;
+}
+function paymentPixQr598(raw,p){
+ const value=paymentPixInput603(raw);
+ if(value.startsWith('000201'))return paymentPixPayload603(value);
+ const key=paymentPixKey603(value);if(!key)return null;
+ const clean=(text,max)=>String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9 .-]/g,'').trim().slice(0,max);
+ // Campos auxiliares ausentes não bloqueiam a chave e não são gravados no cadastro.
+ const name=clean(p?.legalName||p?.nickname||p?.name,25)||'NAO INFORMADO',city=clean(p?.city,15)||'NAO INFORMADO';
+ const tlv=(id,text)=>id+String(new TextEncoder().encode(text).length).padStart(2,'0')+text;
+ const payload=tlv('00','01')+tlv('26',tlv('00','br.gov.bcb.pix')+tlv('01',key))+tlv('52','0000')+tlv('53','986')+tlv('58','BR')+tlv('59',name)+tlv('60',city)+tlv('62',tlv('05','***'))+'6304';
+ return payload+paymentCrc598(payload);
+}
+
 async function paymentCopy598(value,button){
  try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(value);else throw Error();}
  catch(_){const t=document.createElement('textarea');t.value=value;t.style.cssText='position:fixed;top:0;left:0;opacity:0';button.closest('.payment-dialog598').appendChild(t);t.focus();t.select();const ok=document.execCommand('copy');t.remove();button.focus();if(!ok){toast('Selecione e copie o texto exibido.','bad');return;}}
@@ -49583,25 +49645,129 @@ function openPaymentDetails598(e){
  const layer=document.createElement('div');layer.className='payment-backdrop598';
  const values=[],field=(label,value)=>{if(!String(value||'').trim())return '';const i=values.push(String(value))-1;return `<div class="payment-detail598"><b>${esc(label)}</b><div class="payment-copy-row598"><pre>${esc(value)}</pre><button type="button" class="btn small" data-payment-copy598="${i}">Copiar</button></div></div>`;};
  let content='',qr=null,barcode=null;
- if(info.method==='PIX'){content=field('PIX',info.pix)+field('Banco do PIX',info.pixBank);qr=paymentPixQr598(info.pix,p);if(!info.pix)content+='<p>PIX não informado no título nem no participante.</p>';else if(!qr)content+='<p class="help">Para exibir o QR Code, informe um PIX Copia e Cola válido ou uma chave PIX válida com nome e cidade no cadastro do participante.</p>';}
+ if(info.method==='PIX'){content=field('PIX',info.pix)+field('Banco do PIX',info.pixBank);qr=paymentPixQr598(info.pix,{...p,nickname:p?.nickname||e.participantName});if(!info.pix)content+='<p>PIX não informado no título nem no participante.</p>';else if(!qr)content+='<p class="help">Não foi possível reconhecer este PIX. Confira se a chave está completa ou cole novamente o código Copia e Cola original.</p>';}
  else if(info.method==='BOLETO'){content=field('Código do boleto / linha digitável',info.boleto);if(info.boleto){const result=GFBoletos598.parseBoleto(info.boleto);if(result.valid)barcode=result.barcode;else content+='<p class="help">Código de barras indisponível: a linha informada precisa ter 44, 47 ou 48 dígitos válidos. O texto continua disponível para copiar.</p>';}else content+='<p>Código do boleto não informado.</p>';}
  else if(['ACCOUNT','TED','AUTO_DEBIT'].includes(info.method)){content=field('Titular',p?.legalName||p?.nickname)+field('CPF / CNPJ / identificação',participantIdentificationValue(p))+field('Banco',p?.bank)+field('Agência',p?.agency)+field('Conta',p?.account)+field('Tipo de conta',p?.accountType);if(!p?.bank&&!p?.account)content+='<p>Dados bancários não informados no participante.</p>';}
  else if(!info.method)content='<p>Forma de pagamento não definida. Você pode informar o padrão no cadastro do participante ou escolher a forma neste título.</p>';
  if(info.note)content+=field('Informações de pagamento',info.note);
  if(info.method&&!content)content='<p>'+esc(info.label)+'</p>';
  const all=values.slice();if(all.length>1)content+=`<button type="button" class="btn" data-payment-copy598="${values.push(all.join('\n'))-1}">Copiar todos os dados</button>`;
- layer.innerHTML=`<section class="payment-dialog598" role="dialog" aria-modal="true" aria-labelledby="paymentTitle598"><div class="modal-head"><div><h2 id="paymentTitle598">${esc(info.label)}</h2><small>${esc(e.description||'Título')} • ${esc(e.participantName||p?.nickname||'')}</small></div><button type="button" class="icon-btn" data-payment-close598 aria-label="Fechar dados de pagamento">×</button></div><div class="payment-body598"><div class="muted">${esc(info.source)}</div>${content}${qr?'<div class="payment-qr598" aria-label="QR Code PIX"></div>':''}${barcode?'<div class="payment-barcode598"><svg aria-label="Código de barras do boleto"></svg></div>':''}</div><div class="modal-actions"><button type="button" class="btn" data-payment-close598>Fechar</button></div></section>`;
+ layer.innerHTML=`<section class="payment-dialog598" role="dialog" aria-modal="true" aria-labelledby="paymentTitle598"><div class="modal-head"><div><h2 id="paymentTitle598">${esc(info.label)}</h2><small>${esc(e.description||'Título')} • ${esc(e.participantName||p?.nickname||'')}</small></div><button type="button" class="icon-btn" data-payment-close598 aria-label="Fechar dados de pagamento">×</button></div><div class="payment-body598"><div class="muted">${esc(info.source)}</div>${qr?'<div class="payment-qr598" aria-label="QR Code PIX"></div>':''}${content}${barcode?'<div class="payment-barcode598"><svg aria-label="Código de barras do boleto"></svg></div>':''}</div><div class="modal-actions"><button type="button" class="btn" data-payment-close598>Fechar</button></div></section>`;
  const close=()=>{layer.remove();document.removeEventListener('keydown',keys,true);if(previous?.isConnected)previous.focus({preventScroll:true});};
  const keys=ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopImmediatePropagation();close();}else if(ev.key==='Tab'){const items=[...layer.querySelectorAll('button')],first=items[0],last=items[items.length-1];if(ev.shiftKey&&document.activeElement===first){ev.preventDefault();last.focus();}else if(!ev.shiftKey&&document.activeElement===last){ev.preventDefault();first.focus();}}};
  document.body.appendChild(layer);document.addEventListener('keydown',keys,true);
  layer.querySelectorAll('[data-payment-close598]').forEach(b=>b.onclick=close);layer.onclick=ev=>{if(ev.target===layer)close();};
  layer.querySelectorAll('[data-payment-copy598]').forEach(b=>b.onclick=()=>paymentCopy598(values[Number(b.dataset.paymentCopy598)],b));
- if(qr&&!info.pix.startsWith('000201')){const hint=document.createElement('p');hint.className='help';hint.textContent='QR Code da chave PIX, sem valor fixo.';layer.querySelector('.payment-qr598').after(hint);}
- if(qr){try{const code=qrcode(0,'M');code.addData(qr);code.make();layer.querySelector('.payment-qr598').innerHTML=code.createSvgTag({cellSize:4,margin:4,scalable:true});}catch(_){layer.querySelector('.payment-qr598').textContent='Não foi possível exibir este QR Code.';}}
+ if(qr&&!paymentPixInput603(info.pix).startsWith('000201')){const hint=document.createElement('p');hint.className='help';hint.textContent='QR Code da chave PIX, sem valor fixo.';layer.querySelector('.payment-qr598').after(hint);}
+ if(qr){const encoder=qrcode.stringToBytes;try{qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];const code=qrcode(0,'M');code.addData(qr,'Byte');code.make();layer.querySelector('.payment-qr598').innerHTML=code.createSvgTag({cellSize:4,margin:4,scalable:true});}catch(_){layer.querySelector('.payment-qr598').textContent='Não foi possível exibir este QR Code.';}finally{qrcode.stringToBytes=encoder;}}
  if(barcode)JsBarcode(layer.querySelector('.payment-barcode598 svg'),barcode,{format:'ITF',width:2,height:90,displayValue:false,margin:20});
  layer.querySelector('[data-payment-close598]').focus();
 }
 document.addEventListener('click',event=>{const button=event.target.closest?.('[data-payment-entry598]');if(!button)return;event.preventDefault();event.stopPropagation();const e=entryById(button.dataset.paymentEntry598);if(e)openPaymentDetails598(e);},true);
+
+// Correção estrita da operação demonstrada no backup do usuário; demais rateios intocados.
+function repairKnownLedgerSplit601(){
+ const d=database(),a=d.entries.find(e=>e.id==='ENT-MY1U1M18-FAQV1D'),b=d.entries.find(e=>e.id==='ENT-MY1U1TXS-KZ4AV3');
+ if(d.settings?.ledgerSplitRepair601||!a||!b||a.deleted||b.deleted)return false;
+ const group='RAT-MY1U1M18-TP8VA3',rows=d.entries.filter(e=>!e.deleted&&e.rateioGroupId===group);
+ if(JSON.stringify(a.installmentPlan)!=='[2]'||JSON.stringify(b.installmentPlan)!=='[-7.5]'||String(a.installment)!=='1'||String(b.installment)!=='1'||rows.length!==2||!rows.every(e=>e.type==='ACCOUNT'&&e.accountId==='ACC-1'&&e.year===2026&&e.month===12&&e.date==='2026-12-24'&&e.rateioRootEntryId===a.id&&e.rateioTotal===-5.5&&e.rateioLineCount===2)||a.rateioGroupId!==group||b.rateioGroupId!==group||a.productId!=='PROD-00031'||b.productId!=='PROD-00109'||a.amount!==2||a.movement!==2||b.amount!==-7.5||b.movement!==-7.5||a.sharingMode||b.sharingMode)return false;
+ const beforeA=deepClone(a),beforeB=deepClone(b);
+ for(const [e,value] of [[a,-2],[b,-3.5]]){e.amount=value;e.movement=value;e.installmentPlan=[value];e.updatedAt=nowISO();e.ledgerSplitRepair601={reason:'SINAL_DOS_PRODUTOS_DA_OPERACAO',groupId:group,total:-5.5,at:nowISO()};}
+ recalculateLedgerBalances('ACCOUNT','ACC-1',2026,12);
+ auditDiff('ENTRY',a.id,beforeA,a,'RATEIO_SIGN_REPAIR_V1601');auditDiff('ENTRY',b.id,beforeB,b,'RATEIO_SIGN_REPAIR_V1601');
+ createTransaction(a,'RATEIO_SIGN_REPAIR_V1601',false);createTransaction(b,'RATEIO_SIGN_REPAIR_V1601',false);
+ d.settings=d.settings||{};d.settings.ledgerSplitRepair601={groupId:group,entryIds:[a.id,b.id],before:[2,-7.5],after:[-2,-3.5],total:-5.5,repairedAt:nowISO()};return true;
+}
+
+// Sincroniza somente a agenda existente; geração continua no materializador nativo.
+function contractAgendaNodes602(){
+ const contracts=database().contracts||[],nodes=[];
+ for(const c of contracts){
+  if(c.deleted||c.contractSchemaVersion!==2||c.contractLinkRole==='SHARING_COUNTERPART')continue;
+  for(const {batch:b,plan:p} of cv2AllPlans(c)){
+   nodes.push({c,b,p,parentPlan:null,ownerId:c.id});
+   for(const x of b.counterpartPlans||[]){
+    if(x.parentScheduledInstallmentId!==p.scheduledInstallmentId)continue;
+    const child=contracts.find(row=>row.id===x.contractId);
+    if(child&&!child.deleted&&x.batch&&x.plan)nodes.push({c:child,b:x.batch,p:x.plan,parentPlan:p,ownerId:c.id});
+   }
+  }
+ }
+ return nodes;
+}
+function contractMonthDeletion602(year,month){
+ const key=periodKey(Number(year),Number(month));
+ return (database().auditLogs||[]).filter(a=>a.recordType==='PERIOD'&&a.operation==='MONTH_FINANCIAL_DELETE'&&String(a.recordId)===key&&Number(a.meta?.totalEntries)>0).sort((a,b)=>String(b.timestamp||'').localeCompare(String(a.timestamp||'')))[0]||null;
+}
+function contractPlanDeletionReset602(node,deletion,{waitForOpen=false,reason='MONTH_DELETE'}={}){
+ const {c,b,p}=node,old={materialized:!!p.materialized,entryId:p.entryId||null,installmentId:p.installmentId||null};
+ p.materialized=false;p.entryId=null;p.installmentId=null;p.awaitingPeriodOpen602=!!waitForOpen;
+ p.monthFinancialDeletion602={deletionId:deletion.id,previousEntryId:old.entryId,reason,resetAt:nowISO()};p.updatedAt=nowISO();
+ addAudit('CONTRACT',c.id,'CONTRACT_AGENDA_MONTH_DELETE_RESET_V1602','scheduledInstallment',old,{scheduledInstallmentId:p.scheduledInstallmentId,competence:p.competence,materialized:false,awaitingPeriodOpen:!!waitForOpen},{deletionAuditId:deletion.id,financialBatchId:b.batchId,reason});
+}
+function contractAgendaDeletedNodes602(ids){
+ return contractAgendaNodes602().filter(node=>{const found=cv2FindEntry(node.c,node.b,node.p);return found&&ids.has(found.id);});
+}
+function contractAgendaAfterMonthDelete602(nodes,deletion){
+ for(const node of nodes)contractPlanDeletionReset602(node,deletion,{waitForOpen:true});
+ return nodes.length;
+}
+function reconcileContractPeriod602(year,month,{releasePending=false,contractIds=null}={}){
+ const key=periodKey(Number(year),Number(month)),deletion=contractMonthDeletion602(year,month);let reset=0,relinked=0,released=0;
+ for(const node of contractAgendaNodes602()){
+  const {c,b,p,parentPlan}=node;if(p.competence!==key||contractIds&&!contractIds.includes(node.ownerId))continue;
+  const found=cv2FindEntry(c,b,p);
+  if(found){
+   if(!p.materialized||p.entryId!==found.id||p.awaitingPeriodOpen602){
+    Object.assign(p,{materialized:true,entryId:found.id,titleId:found.titleId,installmentId:found.installmentId,awaitingPeriodOpen602:false,updatedAt:nowISO()});relinked++;
+    addAudit('CONTRACT',c.id,'CONTRACT_AGENDA_RELINK_V1602','entryId',null,found.id,{scheduledInstallmentId:p.scheduledInstallmentId,competence:key});
+   }
+   continue;
+  }
+  if(p.skipFinancial||parentPlan?.skipFinancial||p.migrationReviewRequired||parentPlan?.migrationReviewRequired||b.cancelled||b.cycleAssignment==='NEXT_CYCLE_PENDING')continue;
+  if(p.awaitingPeriodOpen602){
+   if(releasePending){p.awaitingPeriodOpen602=false;p.updatedAt=nowISO();released++;addAudit('CONTRACT',c.id,'CONTRACT_AGENDA_REOPEN_RELEASE_V1602','scheduledInstallmentId',null,p.scheduledInstallmentId,{competence:key});}
+   continue;
+  }
+  // Backups anteriores à correção: só liberar com evidência de exclusão de mês
+  // posterior à materialização. Exclusões individuais não são reinterpretadas.
+  const stamp=p.updatedAt||p.materializedAt;
+  if(p.materialized&&deletion&&p.monthFinancialDeletion602?.deletionId!==deletion.id&&stamp&&String(stamp)<=String(deletion.timestamp||'')){
+   contractPlanDeletionReset602(node,deletion,{reason:'LEGACY_MONTH_DELETE_RECOVERY'});reset++;
+  }
+ }
+ return {reset,relinked,released};
+}
+async function recoverOpenContractMonths602(){
+ if(!State.db||CV2.restoring||CYCLE_TRANSACTION)return {created:0,reset:0,periods:0};
+ const periods=(database().periods||[]).filter(p=>p.active&&!p.ended&&contractMonthDeletion602(p.year,p.month));
+ if(!periods.length)return {created:0,reset:0,periods:0};
+ const result=await cycleAtomic(async()=>{
+  const summary={created:0,reset:0,periods:0};
+  for(const period of periods){
+   const state=reconcileContractPeriod602(period.year,period.month);if(!state.reset&&!state.relinked)continue;
+   summary.reset+=state.reset;summary.periods++;
+   // Mesmo contexto da abertura nativa: não introduz novo motor de orçamento.
+   monthLifecycle522Depth++;
+   try{summary.created+=materializeContractInstallmentsForPeriod(period.year,period.month);}finally{monthLifecycle522Depth--;}
+  }
+  if(summary.periods)await persist('Agenda dos contratos reconciliada após exclusão de mês');
+  return summary;
+ },'Recuperação da agenda contratual após exclusão de mês');
+ if(result?.created){toast(`${result.created} título(s) de contratos recuperado(s) após exclusão dos dados do mês.`,'good');render();}
+ return result;
+}
+{
+ const materialize602=materializeContractInstallmentsForPeriod;
+ materializeContractInstallmentsForPeriod=function(year,month,ids=null){
+  if(!CV2.restoring&&periodAllowsOperations(Number(year),Number(month)))reconcileContractPeriod602(year,month,{contractIds:ids});
+  return materialize602(year,month,ids);
+ };
+ const start602=startAuthenticatedApp;
+ startAuthenticatedApp=async function(...args){const result=await start602(...args);await recoverOpenContractMonths602();return result;};
+ const import602=finalizeImportedBackup;
+ finalizeImportedBackup=async function(...args){const result=await import602(...args);await recoverOpenContractMonths602();return result;};
+}
 
 boot().catch(err=>{console.error(err);document.body.innerHTML='<pre style="padding:20px">Falha ao iniciar o sistema. Abra o console do navegador para detalhes.\n'+esc(err.message)+'</pre>';});
 })();
