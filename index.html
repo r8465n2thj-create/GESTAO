@@ -10,7 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>Gestão Financeira v1.608 — Arquitetura modular integrada</title>
+  <title>Gestão Financeira v1.609 — Arquitetura modular integrada</title>
   <!-- v1.414 — CONTINGÊNCIA MULTIMÓDULOS E SELOS DE RESERVAS. Base v1.413 — CORREÇÃO PONTUAL REALOCAÇÃO: a interface didática v1.412 passa a chamar o validador soberano do motor v1.410 por uma API global explícita. Corrige o botão CONFIRMAR REALOCAÇÃO que gerava ReferenceError por tentar acessar baValidateSources fora do escopo léxico do motor. Nenhum cálculo, regra de grupos, capacidade de doação, sinais, Contingência, Provisão ou motor financeiro foi alterado. -->
 <!-- v1.412 — REALOCAÇÃO POR GRUPOS / CONTROLE MANUAL: preserva integralmente o motor único v1.410 e a etapa didática v1.411, refinando exclusivamente a tela de origem da realocação. Cada grupo elegível exibe suas Categorias em lista vertical, Saldo disponível e campo editável RETIRAR; a sugestão inicial pode ser reaplicada ou limpa e o usuário decide a distribuição entre as Categorias dentro dos limites e da hierarquia soberana. Exibe subtotal escolhido por grupo e resumo NECESSÁRIO / SELECIONADO / FALTA REALOCAR em tempo real. Não cria rolagem horizontal; apenas rolagem vertical quando necessária. NÃO ALOCADO continua sendo consumido primeiro por regra do motor. Nenhum cálculo, sinal, título, baixa, Provisão, Reserva, Contingência ou conservação orçamentária é alterado. -->
   <!-- v1.411 — REALOCAÇÃO DIDÁTICA: mantém integralmente o motor único v1.410 e substitui apenas a interface de ajuste/realocação por fluxo em duas etapas: 1) Categoria + novo ORÇADO com TETO/ORÇADO/OCUPADO/SALDO LIVRE; 2) origem do aumento com NÃO ALOCADO automático, doadores elegíveis, Saldo disponível, valor a retirar e resumo necessário/escolhido/falta. A Contingência reutiliza a mesma interface. Nenhum cálculo, sinal, título, baixa, Provisão ou regra de conservação orçamentária é substituído. -->
@@ -5813,7 +5813,7 @@ button.brand-mark{border:0;color:inherit;cursor:pointer;flex-shrink:0}button.bra
       <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" type="button" title="Recolher menu lateral" aria-label="Recolher menu lateral">‹</button>
       <div class="brand">
         <button type="button" class="brand-mark" id="appLauncherBtn" title="Abrir aplicativos" aria-label="Abrir aplicativos">GF</button>
-        <div><strong>Gestão Financeira</strong><span>Excel → Web • v1.608</span></div>
+        <div><strong>Gestão Financeira</strong><span>Excel → Web • v1.609</span></div>
       </div>
       <nav id="nav" class="nav"></nav>
       <div class="sidebar-footer">
@@ -25201,7 +25201,7 @@ function duplicateOf(target,nextInst,targetMeta){return activeEntries().find(x=>
 });}
 function isAdvanceTransferCandidate(e){
   if(!e||!['RECEIVABLE','PAYABLE'].includes(e.type))return false;
-  return norm(e.note).includes('ADIANTAMENTO')||['ADIANTADO','ADIANTAMENTO'].includes(norm(e.status))||!!(e.advanceGroupId||e.deferredAdvanceSource595);
+  return ['ADIANTADO','ADIANTAMENTO'].includes(norm(e.status))||!!(e.advanceGroupId||e.advanceSourceEntryId||e.advanceOriginGroupId||e.advanceOriginLedgerEntryId||e.advanceMatchGroupId||e.advanceAllocations?.length||e.deferredAdvanceSource595||e.deferredLinkedAdvanceOrigin595);
 }
 function sameAdvanceParticipant(a,b){
   if(!a||!b)return false;
@@ -29410,7 +29410,7 @@ async function completeInitialAccessParticipant(e,selfSelected,q,ctx,parsed){
     else{database().participants.push(n);addAudit('PARTICIPANT',n.id,'CREATE',null,null,n);}
     database().settings=database().settings||{};
     database().settings.authentication=createFileOnlyAuthenticationRecord(n);
-    // v1.608 — cadastro novo não herda exemplos nem o painel de outro usuário local.
+    // v1.609 — cadastro novo não herda exemplos nem o painel de outro usuário local.
     // Um backup selecionado mantém integralmente a Gestão de Vida que contém.
     if(!parsed||!Object.prototype.hasOwnProperty.call(database(),'lifePanel572')){
       database().lifePanel572=deepClone(LIFE_SEED_572);
@@ -31724,7 +31724,7 @@ function createFullBackupPackage(){
   return {
     authentication,
     backupFormat:FULL_BACKUP_FORMAT,backupVersion:FULL_BACKUP_VERSION,createdAt:nowISO(),
-    app:state.app||'Sistema Financeiro',appVersion:'v1.608',sourceVersion:state.version||null,
+    app:state.app||'Sistema Financeiro',appVersion:'v1.609',sourceVersion:state.version||null,
     ui:{selectedYear:Number(State.year),selectedMonth:Number(State.month),theme:backupTheme()},
     inventory:backupInventory(state.database),integrity:backupIntegrityManifest(state),state
   };
@@ -31756,7 +31756,7 @@ function backupValidation(state,{strict=false,expectedInventory=null,integrity=n
     if(Array.isArray(d[key]))continue;
     const msg=`Coleção operacional ausente ou inválida: ${key}.`;
     const declaredByIntegrity=!!(integrity?.criticalCollections&&Object.prototype.hasOwnProperty.call(integrity.criticalCollections,key));
-    // v1.608 — manifestos antigos também registravam coleções ausentes como null.
+    // v1.609 — manifestos antigos também registravam coleções ausentes como null.
     // Compatibilidade apenas para propriedade ausente; conteúdo inválido continua bloqueado.
     const collectionAbsent=!Object.prototype.hasOwnProperty.call(d,key);
     const manifestAbsent=!declaredByIntegrity||integrity.criticalCollections[key]===null;
@@ -31852,6 +31852,7 @@ function appendSafetyBackup(record){
 }
 async function finalizeImportedBackup(ui={}){
   ensureDatabaseShapeAfterImport();
+  repairReserveAdvance609();
   ensureReserveDefaultCatalogV1210();
   ensureInvestmentReserveModule();
   ensureInvestmentPortfolioModule();
@@ -40942,6 +40943,7 @@ async function startAuthenticatedApp(ui={},options={}){
   normalizeFinancialPrecision();
   repairSettlementCounterparts();
   const ledgerSplitRepaired601=repairKnownLedgerSplit601();
+  repairReserveAdvance609();
   initializeCardBills();
   initPeriodControls();
   // v1.229 — RESTAURAÇÃO/ABERTURA DO ARQUIVO NÃO É TRANSFERÊNCIA DE MÊS.
@@ -40995,7 +40997,7 @@ async function startAuthenticatedApp(ui={},options={}){
   let sessionStartBackupResult=null;
   if(!(options&&options.resumeRefresh))sessionStartBackupResult=await runSessionStartJsonBackup({silentSuccess:true});
   app.classList.remove('auth-app-hidden');app.removeAttribute('aria-hidden');
-  openLifePanel571(); // v1.608 — entrada do sistema pela Gestão de Vida.
+  openLifePanel571(); // v1.609 — entrada do sistema pela Gestão de Vida.
   await establishAuthenticatedRefreshSession();
   startSessionInactivityMonitor();
   if(sessionStartBackupResult===false&&automaticJsonBackupConfig()?.enabled)toast(`Não foi possível criar ${AUTO_JSON_BACKUP_SESSION_FILE} no início desta sessão. O Backup Automático normal continua disponível.`,'bad');
@@ -42723,7 +42725,7 @@ const cv325OpenContractV324=openContractV2Modal;
 openContractV2Modal=function(record=null,draft=null){cv325OpenContractV324(record,draft);cv325EnhanceContractModal(record,draft);};
 
 const cv325BackupV324=createFullBackupPackage;
-createFullBackupPackage=function(){const pkg=cv325BackupV324();pkg.appVersion='v1.608';return pkg;};
+createFullBackupPackage=function(){const pkg=cv325BackupV324();pkg.appVersion='v1.609';return pkg;};
 
 // v1.326 — Projeção contratual: a competência aberta é um horizonte,
 // nunca a origem das datas ou uma recorrência financeira independente.
@@ -49824,6 +49826,27 @@ function openCardBillPix605(entry){
   modalClose();render();toast('PIX/boleto salvo somente neste título da fatura.','good');
  };
  field.focus({preventScroll:true});field.select();
+}
+
+// Reparação restrita aos títulos identificados no backup; não altera valores nem baixas.
+function repairReserveAdvance609(){
+ const d=database();if(d.settings?.reserveAdvanceRepair609)return false;
+ const specs=[['ENT-MX450JOZ-8TPWZW',2786.29,534.31,'ADIADO P/ MÊS'],['ENT-MYD5ZLQX-SSZ3SA',534.31,534.31,'ADIANTADO'],['ENT-MYD5ZLRW-FZGDFB',-842.63,-842.63,'ADIANTADO']];
+ const rows=specs.map(([id])=>d.entries.find(e=>e.id===id));
+ const linked=e=>!!(e.advanceGroupId||e.advanceSourceEntryId||e.advanceOriginGroupId||e.advanceOriginLedgerEntryId||e.advanceMatchGroupId||e.advanceAllocations?.length||e.deferredLinkedAdvanceOrigin595||advanceTitleLinked522(e));
+ if(rows.some((e,i)=>!e||e.deleted||e.amount!==specs[i][1]||e.balance!==specs[i][2]||e.status!==specs[i][3]||!norm(e.note).includes('RESERVA TEMPORARIA DE ANTECIPAÇÕES E ADIANTAMENTOS')||linked(e)))return false;
+ for(const e of rows.slice(1))if(!d.auditLogs.some(a=>a.recordId===e.id&&a.operation==='MONTH_END_CREATE'&&a.newValue?.status==='ADIANTADO'&&a.meta?.advanceAutoMatch===true))return false;
+ for(const e of rows){
+  const old=deepClone(e);
+  if(e.status==='ADIANTADO')e.status='ABERTO';
+  if(e.advanceTransferSourceId)e.deferredCarrySourceId530=e.advanceTransferSourceId;
+  delete e.advanceTransferSourceId;delete e.deferredAdvanceSource595;
+  e.updatedAt=nowISO();
+  auditDiff('ENTRY',e.id,old,e,'RESERVE_ADVANCE_REPAIR_V1609');
+  createTransaction(e,'RESERVE_ADVANCE_REPAIR_V1609',false);
+ }
+ d.settings=d.settings||{};d.settings.reserveAdvanceRepair609={at:nowISO(),entryIds:rows.map(e=>e.id),reason:'OBSERVACAO_NAO_DEFINE_ADIANTAMENTO'};
+ return true;
 }
 
 boot().catch(err=>{console.error(err);document.body.innerHTML='<pre style="padding:20px">Falha ao iniciar o sistema. Abra o console do navegador para detalhes.\n'+esc(err.message)+'</pre>';});
